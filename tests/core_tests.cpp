@@ -427,6 +427,19 @@ static void test_listenbrainz() {
     for (auto ext : {"", "-wal", "-shm"}) std::filesystem::remove(path + ext, ec);
 }
 
+static void test_lastfm_signed_calls() {
+    // Sorted by name, format left out by the caller, secret last.
+    CHECK(upc::signature_base({{"method", "track.love"}, {"api_key", "K"}, {"track", "123"}}, "S") ==
+          "api_keyKmethodtrack.lovetrack123S");
+    CHECK(upc::form_body({{"artist", "Girlpool & Co"}, {"track", "123"}}) == "artist=Girlpool%20%26%20Co&track=123");
+    CHECK(upc::parse_call(R"({"token":"abc"})", "$.token").value == "abc");
+    CHECK(upc::parse_call(R"({"session":{"name":"u","key":"sk1","subscriber":0}})", "$.session.key").value == "sk1");
+    const auto waiting = upc::parse_call(R"({"error":14,"message":"Unauthorized Token"})", "$.session.key");
+    CHECK(waiting.error_code == 14 && !waiting.error.empty() && waiting.value.empty());
+    CHECK(upc::parse_call("{}", "").error.empty());
+    CHECK(!upc::parse_call("", "").error.empty() && !upc::parse_call(R"({"x":1})", "$.token").error.empty());
+}
+
 static void test_listenbrainz_loved() {
     const auto f = upc::parse_feedback(R"({"count":3,"total_count":3,"feedback":[
         {"recording_mbid":"id-1","score":1,"track_metadata":{"artist_name":"Muse","track_name":"Hysteria"}},
@@ -957,6 +970,7 @@ int main() {
     test_lastfm_parse();
     test_lastfm_store();
     test_listenbrainz();
+    test_lastfm_signed_calls();
     test_listenbrainz_loved();
     try {
         test_read_playcount2003();

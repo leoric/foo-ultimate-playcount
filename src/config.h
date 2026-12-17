@@ -27,6 +27,8 @@ extern cfg_int listenbrainz_checked;  // unix time the listen totals were last c
 extern cfg_int listenbrainz_gap;      // listens a full download could not bring in (upc::listens_missing)
 extern cfg_string lastfm_user;
 extern cfg_string lastfm_key;
+extern cfg_string lastfm_secret;  // the API key's shared secret: signs Love / Unlove
+extern cfg_string lastfm_session; // from Sign in to Last.fm: lets Love / Unlove act for the user
 extern cfg_int lastfm_summary_every;  // tracks looked up between two summary lines in the console
 extern cfg_bool lastfm_update;    // ask Last.fm about a track when it starts playing
 extern cfg_bool lastfm_on_end;    // ... and again shortly after it ends (the scrobble)

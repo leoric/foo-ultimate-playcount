@@ -2,6 +2,7 @@
 // Last.fm: building requests and reading replies. No foobar2000 dependency.
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "store.h"
@@ -37,6 +38,23 @@ std::string track_info_url(const std::string& user, const std::string& api_key, 
 std::string track_scrobbles_url(const std::string& user, const std::string& api_key, const std::string& artist,
                                 const std::string& track, int page, bool autocorrect);
 std::string loved_tracks_url(const std::string& user, const std::string& api_key, int page);
+
+// Signed calls (sign-in, Love / Unlove): the parameters, signed with the API key's shared secret.
+using lastfm_params = std::vector<std::pair<std::string, std::string>>;
+// What api_sig is the MD5 of: the parameters sorted by name, each name followed by its value, then the secret.
+std::string signature_base(lastfm_params params, const std::string& secret);
+// The POST body, application/x-www-form-urlencoded.
+std::string form_body(const lastfm_params& params);
+// The reply to a signed call. `path` is where the wanted value sits ("$.token", "$.session.key"); empty: only
+// whether it worked.
+struct call_reply {
+    std::string value;
+    int error_code = 0;
+    std::string error; // empty = fine
+};
+call_reply parse_call(const std::string& json, const std::string& path);
+// The page where the user allows this API key to act for them.
+std::string auth_url(const std::string& api_key, const std::string& token);
 
 // Last.fm error numbers worth trying again after a pause: busy, rate limit, temporary failure.
 bool is_temporary_error(int error_code);

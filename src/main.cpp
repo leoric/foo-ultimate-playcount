@@ -833,7 +833,7 @@ private:
 };
 FB2K_SERVICE_FACTORY(field_provider);
 
-// ---- Context menu: Ultimate Playcount/Rating/..., Ultimate Playcount/Love, Unlove ----
+// ---- Context menu: Ultimate Playcount > Rating, then Love / Unlove, then Last.fm, split by lines ----
 
 constexpr GUID guid_menu_root = {0x59dd9498, 0x2489, 0x4d53, {0x81, 0x5a, 0x03, 0x30, 0x44, 0x30, 0x33, 0x17}};
 constexpr GUID guid_menu_rating = {0x63e92740, 0x25cc, 0x4b1b, {0xbd, 0x6a, 0x54, 0x23, 0x89, 0xba, 0x0d, 0x19}};
@@ -841,7 +841,11 @@ constexpr GUID guid_rating_items = {0x9a5a55bd, 0xfa53, 0x48e3, {0xa6, 0x41, 0xf
 constexpr GUID guid_love_items = {0xf14df445, 0xe208, 0x4322, {0x85, 0xb1, 0x8a, 0x91, 0x7c, 0xa5, 0xfc, 0x70}};
 
 contextmenu_group_popup_factory g_menu_root(guid_menu_root, contextmenu_groups::root, "Ultimate Playcount");
-contextmenu_group_popup_factory g_menu_rating(guid_menu_rating, guid_menu_root, "Rating");
+constexpr GUID guid_menu_love = {0xc2cb810e, 0x10f2, 0x460f, {0x94, 0xe7, 0x74, 0x1d, 0x5c, 0x93, 0xa7, 0xcc}};
+constexpr GUID guid_menu_lastfm = {0x981f4461, 0xa213, 0x4f2a, {0xa1, 0x5b, 0x49, 0xfc, 0x62, 0xf5, 0x39, 0x04}};
+contextmenu_group_popup_factory g_menu_rating(guid_menu_rating, guid_menu_root, "Rating", 0);
+contextmenu_group_factory g_menu_love(guid_menu_love, guid_menu_root, 1);
+contextmenu_group_factory g_menu_lastfm(guid_menu_lastfm, guid_menu_root, 2);
 
 GUID nth_guid(GUID base, unsigned n) {
     base.Data1 += n;
@@ -850,23 +854,26 @@ GUID nth_guid(GUID base, unsigned n) {
 
 class menu_rating : public contextmenu_item_simple {
 public:
+    // The numbers make the GUIDs, so they never change; `shown` is the order on screen.
     enum { set1, set5 = set1 + 4, clear, increment, decrement, count };
+    static constexpr unsigned shown[count] = {set1, set1 + 1, set1 + 2, set1 + 3, set5, increment, decrement, clear};
 
     GUID get_parent() override { return guid_menu_rating; }
     unsigned get_num_items() override { return count; }
-    void get_item_name(unsigned i, pfc::string_base& out) override {
+    void get_item_name(unsigned pos, pfc::string_base& out) override {
+        const unsigned i = shown[pos];
         if (i <= set5) out = PFC_string_formatter() << "Set Rating to " << (i - set1 + 1);
         else if (i == clear) out = "Clear";
         else if (i == increment) out = "Increment Rating by 1";
         else out = "Decrement Rating by 1";
     }
-    GUID get_item_guid(unsigned i) override { return nth_guid(guid_rating_items, i); }
+    GUID get_item_guid(unsigned pos) override { return nth_guid(guid_rating_items, shown[pos]); }
     bool get_item_description(unsigned, pfc::string_base& out) override {
         out = "Sets the Ultimate Playcount rating of the selected tracks.";
         return true;
     }
-    void context_command(unsigned i, metadb_handle_list_cref tracks, const GUID&) override {
-        update_records(tracks, [i](upc::record& r, int64_t) {
+    void context_command(unsigned pos, metadb_handle_list_cref tracks, const GUID&) override {
+        update_records(tracks, [i = shown[pos]](upc::record& r, int64_t) {
             if (i <= set5) r.rating = i - set1 + 1;
             else if (i == clear) r.rating = 0;
             else if (i == increment) r.rating = (std::min)(r.rating + 1, 5u);
@@ -878,23 +885,28 @@ FB2K_SERVICE_FACTORY(menu_rating);
 
 class menu_love : public contextmenu_item_simple {
 public:
-    GUID get_parent() override { return guid_menu_root; }
+    GUID get_parent() override { return guid_menu_love; }
     unsigned get_num_items() override { return 4; }
-    // 2 and 3 are for skins showing Last.fm: they keep the mark here and send nothing to ListenBrainz.
+    // 2 and 3 keep the mark here and send nothing (for skins that send to a service themselves).
     void get_item_name(unsigned i, pfc::string_base& out) override {
         static const char* const names[] = {"Love", "Unlove", "Love (this computer only)",
                                             "Unlove (this computer only)"};
         out = names[i];
     }
     GUID get_item_guid(unsigned i) override { return nth_guid(guid_love_items, i); }
-    bool get_item_description(unsigned, pfc::string_base& out) override {
-        out = "Marks or unmarks the selected tracks as loved.";
+    bool get_item_description(unsigned i, pfc::string_base& out) override {
+        out = i < 2 ? "Marks or unmarks the selected tracks as loved here, on ListenBrainz (with a user token) and on "
+                      "Last.fm (once signed in)."
+                    : "Marks or unmarks the selected tracks as loved here only.";
         return true;
     }
     void context_command(unsigned i, metadb_handle_list_cref tracks, const GUID&) override {
         const bool love = i == 0 || i == 2;
         update_records(tracks, [love](upc::record& r, int64_t) { r.loved = love; });
-        if (i < 2) listenbrainz_love(tracks, love);
+        if (i < 2) {
+            listenbrainz_love(tracks, love);
+            lastfm_love(tracks, love);
+        }
     }
 };
 FB2K_SERVICE_FACTORY(menu_love);
@@ -903,7 +915,7 @@ constexpr GUID guid_lastfm_items = {0xe41b6a07, 0x2d58, 0x4f93, {0xa0, 0x1c, 0x7
 
 class menu_lastfm : public contextmenu_item_simple {
 public:
-    GUID get_parent() override { return guid_menu_root; }
+    GUID get_parent() override { return guid_menu_lastfm; }
     unsigned get_num_items() override { return 2; }
     void get_item_name(unsigned i, pfc::string_base& out) override {
         out = i == 0 ? "Update from Last.fm" : "Forget Last.fm numbers";
@@ -1298,66 +1310,87 @@ constexpr GUID guid_mainmenu_group = {0x6c99a9bb, 0xfc13, 0x4e10, {0xb0, 0x26, 0
 mainmenu_group_popup_factory g_mainmenu_group(guid_mainmenu_group, mainmenu_groups::library,
                                               mainmenu_commands::sort_priority_dontcare, "Ultimate Playcount");
 
-class mainmenu_import : public mainmenu_commands {
+// Library > Ultimate Playcount, in sections split by a line. The command GUIDs never change: keyboard shortcuts
+// and skins point at them.
+struct menu_command {
+    GUID id;
+    const char* name;
+    const char* description;
+    void (*run)();
+};
+
+class mainmenu_section : public mainmenu_commands {
 public:
-    t_uint32 get_command_count() override { return 10; }
-    GUID get_command(t_uint32 i) override {
-        static constexpr GUID ids[] = {
-            {0xc1d3152e, 0xbd2b, 0x4898, {0xa6, 0xd5, 0x46, 0xb2, 0xe6, 0x1a, 0x3e, 0xcc}},
-            {0x8b1b2c09, 0x7e2a, 0x4099, {0xa4, 0x02, 0xc0, 0x6c, 0xb7, 0xc5, 0xad, 0x9b}},
-            {0x2f6c4a18, 0x93d7, 0x4b5e, {0x8a, 0x61, 0xd0, 0x7e, 0x15, 0xb3, 0xc9, 0x44}},
-            {0xa4e19c73, 0x5d02, 0x4f86, {0x9b, 0x3a, 0x71, 0xc8, 0x0e, 0xd5, 0x62, 0xf9}},
-            {0x6b3d7f20, 0xe1c4, 0x4a95, {0x82, 0x0d, 0x4c, 0x9e, 0xb7, 0x13, 0xa6, 0x58}},
-            {0xd2f08b35, 0x47a9, 0x4c1e, {0x9d, 0x66, 0x0b, 0xe3, 0x58, 0x21, 0xa7, 0x9c}},
-            {0x5b8470dd, 0xcb58, 0x4323, {0xa8, 0x08, 0xaf, 0x24, 0x13, 0x5d, 0x42, 0x04}},
-            {0x7e30c9a1, 0x4b85, 0x4d12, {0xb6, 0x4f, 0x28, 0xa0, 0x1d, 0xe7, 0x93, 0x5c}},
-            {0x19fa5d62, 0xc047, 0x4e38, {0x85, 0xb1, 0x6a, 0xd4, 0x03, 0xf2, 0x8e, 0x77}},
-            {0x4ac7e083, 0x61d9, 0x4b2a, {0x9f, 0x15, 0xc8, 0x3b, 0x70, 0xa4, 0x12, 0xde}},
-        };
-        return ids[i];
-    }
-    void get_name(t_uint32 i, pfc::string_base& out) override {
-        out = i == 0   ? "Import from Playcount 2003..."
-              : i == 1 ? "Import from foo_playcount..."
-              : i == 2 ? "Import from Enhanced Playback Statistics..."
-              : i == 3 ? "Update Last.fm numbers for all tracks..."
-              : i == 4 ? "Stop Last.fm updates"
-              : i == 5 ? "Import loved tracks from Last.fm..."
-              : i == 7 ? "Sync ListenBrainz history..."
-              : i == 8 ? "Download all ListenBrainz history..."
-              : i == 9 ? "Import loved tracks from ListenBrainz..."
-                       : "Clean database...";
-    }
+    template <size_t n>
+    mainmenu_section(const GUID& group, const menu_command (&commands)[n]) : m_group(group), m_commands(commands), m_count(n) {}
+    t_uint32 get_command_count() override { return static_cast<t_uint32>(m_count); }
+    GUID get_command(t_uint32 i) override { return m_commands[i].id; }
+    void get_name(t_uint32 i, pfc::string_base& out) override { out = m_commands[i].name; }
     bool get_description(t_uint32 i, pfc::string_base& out) override {
-        out = i == 0   ? "Imports play counts, dates, ratings and loved marks stored by foo_playcount_2003."
-              : i == 1 ? "Imports play counts, dates and ratings from foo_playcount (it must be installed)."
-              : i == 2 ? "Imports every dated play from Enhanced Playback Statistics (it must be installed)."
-              : i == 3 ? "Asks Last.fm about every track that has no recent Last.fm numbers, in the background."
-              : i == 4 ? "Drops the tracks still waiting to be looked up on Last.fm."
-              : i == 5 ? "Marks the tracks you loved on Last.fm as loved here. Nothing is unmarked."
-              : i == 7 ? "Adds the listens ListenBrainz has recorded since the last sync."
-              : i == 8 ? "Reads your whole ListenBrainz history again; listens already here are skipped."
-              : i == 9 ? "Marks the tracks you loved on ListenBrainz as loved here. Nothing is unmarked."
-                       : "Lists records whose track is gone or whose tags changed, to merge or remove them.";
+        out = m_commands[i].description;
         return true;
     }
-    GUID get_parent() override { return guid_mainmenu_group; }
+    GUID get_parent() override { return m_group; }
     void execute(t_uint32 i, service_ptr_t<service_base>) override {
         if (!g_store.is_open()) {
             popup_message::g_show("The Ultimate Playcount database is not available.", "Ultimate Playcount");
             return;
         }
-        if (i == 0) import_playcount2003();
-        else if (i == 1) import_foo_playcount();
-        else if (i == 2) import_enhanced_stats();
-        else if (i == 3) lastfm_update_all();
-        else if (i == 4) lastfm_stop_updates();
-        else if (i == 5) import_loved(false);
-        else if (i == 9) import_loved(true);
-        else if (i == 7 || i == 8) run_listenbrainz_sync(i == 8);
-        else run_cleanup();
+        m_commands[i].run();
     }
+
+private:
+    const GUID m_group;
+    const menu_command* const m_commands;
+    const size_t m_count;
 };
-FB2K_SERVICE_FACTORY(mainmenu_import);
+
+constexpr menu_command import_commands[] = {
+    {{0xc1d3152e, 0xbd2b, 0x4898, {0xa6, 0xd5, 0x46, 0xb2, 0xe6, 0x1a, 0x3e, 0xcc}}, "Import from Playcount 2003...",
+     "Imports play counts, dates, ratings and loved marks stored by foo_playcount_2003.", import_playcount2003},
+    {{0x8b1b2c09, 0x7e2a, 0x4099, {0xa4, 0x02, 0xc0, 0x6c, 0xb7, 0xc5, 0xad, 0x9b}}, "Import from foo_playcount...",
+     "Imports play counts, dates and ratings from foo_playcount (it must be installed).", import_foo_playcount},
+    {{0x2f6c4a18, 0x93d7, 0x4b5e, {0x8a, 0x61, 0xd0, 0x7e, 0x15, 0xb3, 0xc9, 0x44}},
+     "Import from Enhanced Playback Statistics...",
+     "Imports every dated play from Enhanced Playback Statistics (it must be installed).", import_enhanced_stats},
+};
+constexpr menu_command lastfm_commands[] = {
+    {{0xa4e19c73, 0x5d02, 0x4f86, {0x9b, 0x3a, 0x71, 0xc8, 0x0e, 0xd5, 0x62, 0xf9}},
+     "Update Last.fm numbers for all tracks...",
+     "Asks Last.fm about every track that has no recent Last.fm numbers, in the background.", lastfm_update_all},
+    {{0x6b3d7f20, 0xe1c4, 0x4a95, {0x82, 0x0d, 0x4c, 0x9e, 0xb7, 0x13, 0xa6, 0x58}}, "Stop Last.fm updates",
+     "Drops the tracks still waiting to be looked up on Last.fm.", lastfm_stop_updates},
+    {{0xd2f08b35, 0x47a9, 0x4c1e, {0x9d, 0x66, 0x0b, 0xe3, 0x58, 0x21, 0xa7, 0x9c}},
+     "Import loved tracks from Last.fm...",
+     "Marks the tracks you loved on Last.fm as loved here. Nothing is unmarked.", [] { import_loved(false); }},
+};
+constexpr menu_command listenbrainz_commands[] = {
+    {{0x7e30c9a1, 0x4b85, 0x4d12, {0xb6, 0x4f, 0x28, 0xa0, 0x1d, 0xe7, 0x93, 0x5c}}, "Sync ListenBrainz history...",
+     "Adds the listens ListenBrainz has recorded since the last sync.", [] { run_listenbrainz_sync(false); }},
+    {{0x19fa5d62, 0xc047, 0x4e38, {0x85, 0xb1, 0x6a, 0xd4, 0x03, 0xf2, 0x8e, 0x77}},
+     "Download all ListenBrainz history...",
+     "Reads your whole ListenBrainz history again; listens already here are skipped.",
+     [] { run_listenbrainz_sync(true); }},
+    {{0x4ac7e083, 0x61d9, 0x4b2a, {0x9f, 0x15, 0xc8, 0x3b, 0x70, 0xa4, 0x12, 0xde}},
+     "Import loved tracks from ListenBrainz...",
+     "Marks the tracks you loved on ListenBrainz as loved here. Nothing is unmarked.", [] { import_loved(true); }},
+};
+constexpr menu_command database_commands[] = {
+    {{0x5b8470dd, 0xcb58, 0x4323, {0xa8, 0x08, 0xaf, 0x24, 0x13, 0x5d, 0x42, 0x04}}, "Clean database...",
+     "Lists records whose track is gone or whose tags changed, to merge or remove them.", run_cleanup},
+};
+
+constexpr GUID guid_mainmenu_import = {0x704bbbc6, 0x7658, 0x47d4, {0xb9, 0xa0, 0xa9, 0x73, 0x16, 0x99, 0x42, 0xa2}};
+constexpr GUID guid_mainmenu_lastfm = {0x2afdcd79, 0xa2d4, 0x4087, {0xab, 0xd0, 0xeb, 0x29, 0x83, 0x09, 0x35, 0x28}};
+constexpr GUID guid_mainmenu_listenbrainz = {0xc9c1647b, 0xb8f8, 0x430e, {0xb8, 0xf8, 0xab, 0x53, 0x2e, 0xba, 0x5b, 0xcf}};
+constexpr GUID guid_mainmenu_database = {0x998ba617, 0x2a7b, 0x4ba8, {0xbc, 0x6a, 0xbe, 0x02, 0xc0, 0x82, 0xa2, 0xb0}};
+mainmenu_group_factory g_mainmenu_import(guid_mainmenu_import, guid_mainmenu_group, 0);
+mainmenu_group_factory g_mainmenu_lastfm(guid_mainmenu_lastfm, guid_mainmenu_group, 1);
+mainmenu_group_factory g_mainmenu_listenbrainz(guid_mainmenu_listenbrainz, guid_mainmenu_group, 2);
+mainmenu_group_factory g_mainmenu_database(guid_mainmenu_database, guid_mainmenu_group, 3);
+service_factory_single_t<mainmenu_section> g_import_section(guid_mainmenu_import, import_commands);
+service_factory_single_t<mainmenu_section> g_lastfm_section(guid_mainmenu_lastfm, lastfm_commands);
+service_factory_single_t<mainmenu_section> g_listenbrainz_section(guid_mainmenu_listenbrainz, listenbrainz_commands);
+service_factory_single_t<mainmenu_section> g_database_section(guid_mainmenu_database, database_commands);
 
 } // namespace

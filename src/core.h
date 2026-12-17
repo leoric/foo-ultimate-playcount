@@ -36,6 +36,11 @@ void lastfm_track_started(const metadb_handle_ptr& track);  // playback: look it
 void lastfm_track_ended(const metadb_handle_ptr& track);    // playback: look it up again shortly (the scrobble)
 void lastfm_update_all();    // every track without recent numbers, after asking
 void lastfm_stop_updates();  // drop the tracks still waiting
+// Sends Love / Unlove to Last.fm in the background, once signed in. Does nothing otherwise.
+void lastfm_love(metadb_handle_list_cref tracks, bool love);
+// Gets a session key: opens Last.fm in the browser and waits until the user allows access. On success stores the
+// key, secret and session. False if aborted or failed (the user was told).
+bool lastfm_sign_in(HWND parent, const std::string& key, const std::string& secret);
 // The body of a GET request (also for 4xx replies, which carry the service's explanation). Throws on failure.
 std::string http_get(const std::string& url, abort_callback& abort, const std::string& token = {});
 std::string http_post_json(const std::string& url, const std::string& json, const std::string& token,

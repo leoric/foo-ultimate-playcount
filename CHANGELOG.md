@@ -3,6 +3,33 @@
 What changed in each version of Ultimate Playcount, in plain words. The list starts at version 0.14.0; everything
 the component can do is in the [README](README.md).
 
+## [0.17.0] - 2026-12-17
+
+### Added
+
+- **Love** and **Unlove** are sent to Last.fm too. Add your API key's shared secret on the Last.fm page and click
+  **Sign in to Last.fm...** once: your browser asks you to allow access, no password is entered in foobar2000.
+  `%upc_lastfm_loved%` changes as soon as Last.fm confirms. **Love / Unlove (this computer only)** still send nothing.
+
+### Changed
+
+- "Show the Last.fm or ListenBrainz play count instead of the local one when it is higher" moved from the Last.fm
+  page to **Records and fields**, since it is about ListenBrainz as much as Last.fm.
+
+## [0.16.0] - 2026-12-17
+
+### Changed
+
+- The Library › Ultimate Playcount menu is in four parts split by lines: imports, Last.fm, ListenBrainz and
+  **Clean database...** (which used to sit between Last.fm and ListenBrainz). The right-click menu has lines between
+  Rating, Love / Unlove and Last.fm, and **Clear** is last in the Rating menu. Names and keyboard shortcuts stay.
+
+### Fixed
+
+- A ListenBrainz reply that can't be read (it sometimes sends an empty one) or a dropped connection no longer throws
+  away the whole fetch of your loved tracks: each page is tried again a few times, as listens are. A love made on
+  the ListenBrainz website could otherwise take 20 minutes or more to show.
+
 ## [0.15.0] - 2026-12-10
 
 ### Added

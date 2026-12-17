@@ -135,6 +135,42 @@ track_page parse_loved_tracks(const std::string& json) {
     return parse_tracks(json, "lovedtracks", "$.artist.name", false);
 }
 
+std::string signature_base(lastfm_params params, const std::string& secret) {
+    std::sort(params.begin(), params.end());
+    std::string out;
+    for (const auto& [name, value] : params) out += name + value;
+    return out + secret;
+}
+
+std::string form_body(const lastfm_params& params) {
+    std::string out;
+    for (const auto& [name, value] : params) out += (out.empty() ? "" : "&") + name + "=" + percent_encode(value);
+    return out;
+}
+
+call_reply parse_call(const std::string& json, const std::string& path) {
+    call_reply out;
+    memory_db mem;
+    bool valid = false;
+    if (!mem.db || (!read_error(mem.db, json, out.error_code, out.error, valid) && !valid)) {
+        out.error = unreadable;
+        return out;
+    }
+    if (!out.error.empty() || path.empty()) return out;
+    statement q(mem.db, "SELECT json_extract(?1, ?2)");
+    if (q.s) {
+        sqlite3_bind_text(q.s, 1, json.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(q.s, 2, path.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(q.s) == SQLITE_ROW) out.value = text(q.s, 0);
+    }
+    if (out.value.empty()) out.error = unreadable;
+    return out;
+}
+
+std::string auth_url(const std::string& api_key, const std::string& token) {
+    return "https://www.last.fm/api/auth/?api_key=" + percent_encode(api_key) + "&token=" + percent_encode(token);
+}
+
 bool is_temporary_error(int error_code) {
     return error_code == 8 || error_code == 11 || error_code == 16 || error_code == 29;
 }

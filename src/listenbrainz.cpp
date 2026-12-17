@@ -28,15 +28,17 @@ struct fetched {
     std::string error;
 };
 
-// One page. Tries again a few times when ListenBrainz is busy or the connection drops.
-upc::listens_page fetch_page(const std::string& user, int64_t max_ts, int64_t min_ts, abort_callback& abort) {
-    upc::listens_page result;
+// One request, tried again a few times when ListenBrainz is busy, the connection drops or the reply can't be read
+// (it sometimes sends an empty one). `get` returns a page with `error` / `error_code`.
+template <typename Page, typename Get> Page with_retries(abort_callback& abort, Get get) {
+    Page result;
     for (int attempt = 0; attempt < 4; ++attempt) {
         if (attempt) abort.sleep(5.0 * attempt);
         bool retry = false;
         try {
-            result = upc::parse_listens(http_get(upc::listens_url(user, page_size, max_ts, min_ts), abort));
-            retry = !result.error.empty() && upc::is_temporary_listenbrainz_error(result.error_code);
+            result = get();
+            retry = !result.error.empty() &&
+                    (!result.error_code || upc::is_temporary_listenbrainz_error(result.error_code));
         } catch (const exception_aborted&) {
             throw;
         } catch (const std::exception& e) {
@@ -47,6 +49,12 @@ upc::listens_page fetch_page(const std::string& user, int64_t max_ts, int64_t mi
         if (!retry) break;
     }
     return result;
+}
+
+upc::listens_page fetch_page(const std::string& user, int64_t max_ts, int64_t min_ts, abort_callback& abort) {
+    return with_retries<upc::listens_page>(abort, [&] {
+        return upc::parse_listens(http_get(upc::listens_url(user, page_size, max_ts, min_ts), abort));
+    });
 }
 
 // The whole history (since == 0) or the listens since `since`. Returns the error text, empty = fine.
@@ -76,7 +84,8 @@ std::string fetch_loved(const std::string& user, std::vector<upc::lastfm_row>& r
     size_t offset = 0;
     for (;;) {
         abort.check();
-        const auto page = upc::parse_feedback(http_get(upc::feedback_url(user, page_size, offset), abort));
+        const auto page = with_retries<upc::feedback_page>(
+            abort, [&] { return upc::parse_feedback(http_get(upc::feedback_url(user, page_size, offset), abort)); });
         if (!page.error.empty()) return page.error;
         rows.insert(rows.end(), page.items.begin(), page.items.end());
         offset += page.raw_count;

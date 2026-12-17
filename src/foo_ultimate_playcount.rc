@@ -24,7 +24,7 @@ BEGIN
     LTEXT           "Shown by %upc_skipcount%, %upc_last_skipped% and %upc_last_skipped_ts%. A track that plays to its end is no skip.",IDC_STATIC,23,110,304,16
 END
 
-IDD_PREFS_RECORDS DIALOGEX 0, 0, 340, 267
+IDD_PREFS_RECORDS DIALOGEX 0, 0, 340, 334
 STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
@@ -50,27 +50,32 @@ BEGIN
     GROUPBOX        "When tags are edited",IDC_STATIC,7,221,326,38
     CONTROL         "Move the track's plays, dates and rating to its new tags",IDC_FOLLOW_EDITS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,233,314,10
     LTEXT           "Off: an edit that changes the key makes it a new song, the old record stays as it was.",IDC_STATIC,23,245,304,8
+
+    GROUPBOX        "Play count fields",IDC_STATIC,7,265,326,62
+    CONTROL         "Show the Last.fm or ListenBrainz play count instead of the local one when it is higher",IDC_LASTFM_FEEDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,277,314,10
+    LTEXT           "On: the standard play count shows the Last.fm or ListenBrainz count when higher than the local one, and first / last played the earliest / latest of all. Only fields change, never your records. Off: local plays only. The lastfm_ and listenbrainz_ fields always show their own source.",IDC_STATIC,23,289,304,32
 END
 
-IDD_PREFS_LASTFM DIALOGEX 0, 0, 340, 225
+IDD_PREFS_LASTFM DIALOGEX 0, 0, 340, 181
 STYLE DS_SETFONT | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "Last.fm numbers (asked for track by track)",IDC_STATIC,7,7,326,132
+    GROUPBOX        "Last.fm numbers (asked for track by track)",IDC_STATIC,7,7,326,166
     LTEXT           "User name:",IDC_STATIC,13,21,50,8
     EDITTEXT        IDC_LASTFM_USER,66,19,120,13,ES_AUTOHSCROLL
     LTEXT           "API key:",IDC_STATIC,13,38,50,8
     EDITTEXT        IDC_LASTFM_KEY,66,36,200,13,ES_AUTOHSCROLL
-    LTEXT           "A free key: last.fm/api/account/create. Only public history can be read, no password is needed. Kept in foobar2000's settings.",IDC_STATIC,13,55,314,24
-    CONTROL         "Ask Last.fm about a track when it starts playing",IDC_LASTFM_UPDATE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,83,314,10
-    CONTROL         "Ask again half a minute after it ends, once the scrobble has arrived",IDC_LASTFM_ON_END,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,95,314,10
-    CONTROL         "Ask about all tracks slowly in the background (one every 10 seconds)",IDC_LASTFM_BACKGROUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,107,314,10
-    LTEXT           "Console summary after every",IDC_STATIC,13,123,100,8
-    EDITTEXT        IDC_LASTFM_SUMMARY,116,121,32,13,ES_NUMBER
-    LTEXT           "tracks looked up",IDC_STATIC,152,123,100,8
-    GROUPBOX        "Fields",IDC_STATIC,7,145,326,72
-    CONTROL         "Show the Last.fm or ListenBrainz play count instead of the local one when it is higher",IDC_LASTFM_FEEDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,157,314,10
-    LTEXT           "On: the standard play count shows the Last.fm or ListenBrainz count when higher than the local one, and first / last played the earliest / latest of all. Only fields change, never your records. Off: local plays only. lastfm_ fields always show Last.fm.",IDC_STATIC,23,169,304,44
+    LTEXT           "Shared secret:",IDC_STATIC,13,55,50,8
+    EDITTEXT        IDC_LASTFM_SECRET,66,53,200,13,ES_AUTOHSCROLL | ES_PASSWORD
+    PUSHBUTTON      "Sign in to Last.fm...",IDC_LASTFM_SIGNIN,66,70,80,14
+    LTEXT           "",IDC_LASTFM_SIGNED,152,73,175,8
+    LTEXT           "A free key: last.fm/api/account/create. Reading needs only the user name and key. To send Love / Unlove, add the key's shared secret and sign in once (your browser asks you to allow access). Kept in foobar2000's settings.",IDC_STATIC,13,89,314,24
+    CONTROL         "Ask Last.fm about a track when it starts playing",IDC_LASTFM_UPDATE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,117,314,10
+    CONTROL         "Ask again half a minute after it ends, once the scrobble has arrived",IDC_LASTFM_ON_END,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,129,314,10
+    CONTROL         "Ask about all tracks slowly in the background (one every 10 seconds)",IDC_LASTFM_BACKGROUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,141,314,10
+    LTEXT           "Console summary after every",IDC_STATIC,13,157,100,8
+    EDITTEXT        IDC_LASTFM_SUMMARY,116,155,32,13,ES_NUMBER
+    LTEXT           "tracks looked up",IDC_STATIC,152,157,100,8
 END
 
 IDD_PREFS_LISTENBRAINZ DIALOGEX 0, 0, 340, 136

@@ -26,7 +26,7 @@ numbers from Last.fm and ListenBrainz too.
 - **Skip count** (optional): tracks you stop or change before they count as played.
 - **Last.fm numbers** for every track: play count, loved mark and play dates, straight from Last.fm. They are asked
   for when a track starts and ends and slowly in the background, with one short summary line in the console.
-  You can import your loved tracks from Last.fm.
+  You can import your loved tracks from Last.fm, and send Love and Unlove to it once signed in.
 - **ListenBrainz** listens and loved tracks, fetched by itself and counted per track, artist and album. Love and
   Unlove can be sent to ListenBrainz.
 - **Show the higher count** (optional): the play count field can show the Last.fm or ListenBrainz count when it is
@@ -91,8 +91,11 @@ Playcount › Records and fields, then restart). Do not switch one on while that
 - **Properties › Details** has an **Ultimate Playcount** section: play count, rating, loved, first and last
   played, added, recent plays and skips. Last.fm and ListenBrainz get their own sections, so the sources are never
   mixed. With several tracks selected you see totals and the earliest and latest dates.
-- **Right-click › Ultimate Playcount:** Rating (set 1 to 5, clear, one up, one down), Love, Unlove, **Update from
-  Last.fm** and **Forget Last.fm numbers**.
+- **Right-click › Ultimate Playcount:** Rating (set 1 to 5, one up, one down, clear); **Love** and **Unlove** (here,
+  on ListenBrainz with a user token and on Last.fm once signed in) and **Love / Unlove (this computer only)**, which
+  send nothing; **Update from Last.fm** and **Forget Last.fm numbers**.
+- **Library › Ultimate Playcount** has four parts: imports from other components, Last.fm, ListenBrainz, and
+  **Clean database...**.
 - Scripts that call the old `Playcount 2003/Rating/...` menu paths need the new name, `Ultimate Playcount/Rating/...`.
 
 ## Settings
@@ -112,6 +115,7 @@ Preferences › Tools › Ultimate Playcount. There are sub-pages **Records and 
 | When tags are edited | On. Edits made in foobar2000 carry the plays, dates and rating over to the new tags. Off: the edited track starts over and the old record stays. |
 | Field prefix (restart) | `upc_`. Use `2003_` to keep Playcount 2003 scripts working. |
 | Fields from other components (restart) | Off. See above. |
+| Show the Last.fm or ListenBrainz play count instead of the local one when it is higher | Off. Changes only what `%upc_playcount%` and the first and last played fields show: the highest count of the three sources, the earliest first play and the latest last play. Your records stay as they are. On the **Records and fields** page. |
 
 ### How tracks are told apart
 
@@ -150,7 +154,13 @@ Good to know:
 ## Last.fm numbers
 
 Preferences › Tools › Ultimate Playcount › **Last.fm**: your user name and a free API key (get one at
-last.fm/api/account/create). Only public history can be read, so no password is needed.
+last.fm/api/account/create). That is enough to read your public history; no password is needed.
+
+To send **Love** and **Unlove** to Last.fm too, add the key's **shared secret** (shown next to the key on
+last.fm/api/accounts) and click **Sign in to Last.fm...**. Your browser opens Last.fm; click **Yes, allow access**
+and the page in foobar2000 says it is signed in. This is done once: the sign-in does not expire. Your Last.fm
+password never passes through foobar2000. A Love that can't be sent (no connection) is reported in the console and
+not tried again later.
 
 These are Last.fm's own numbers. Ultimate Playcount asks Last.fm, for each track, how often you played it, whether
 you loved it, and when. It sends the track's artist and title, and Last.fm does the matching. Nothing is guessed on
@@ -177,15 +187,13 @@ prints one last line when it ends. Failures are counted in the line, with the la
 
 More:
 
-- **Show the Last.fm or ListenBrainz play count instead of the local one when it is higher** (off by default)
-  changes only what `%upc_playcount%` shows: the highest count, and the earliest first play and latest last play.
-  Your records stay as they are.
 - **Library › Ultimate Playcount › Import loved tracks from Last.fm...** marks the tracks you loved on Last.fm as
   loved here, after a preview. It only adds marks and never removes one. Artist and title must match exactly (upper
   and lower case and extra spaces do not matter). Nothing is sent back to Last.fm.
 - **Forget Last.fm numbers** (right-click) removes what is stored for the selected tracks.
 - Last.fm numbers are stored apart from the plays counted here. The only things sent to Last.fm are your user
-  name, your API key and the artist and title of the tracks asked about.
+  name, your API key and the artist and title of the tracks asked about, and, once signed in, Love / Unlove with
+  the session key (signed with the shared secret, which itself is never sent).
 
 ## ListenBrainz
 

@@ -23,14 +23,14 @@ namespace {
 using clock_type = std::chrono::steady_clock;
 
 std::string download(const std::string& url, abort_callback& abort, const std::string& token = {},
-                     const std::string* post_json = nullptr) {
-    auto request = http_client::get()->create_request(post_json ? "POST" : "GET");
+                     const std::string* post_body = nullptr, const char* content_type = "application/json") {
+    auto request = http_client::get()->create_request(post_body ? "POST" : "GET");
     request->add_header("User-Agent", "foo_ultimate_playcount/" UPC_VERSION_STRING);
     if (!token.empty()) request->add_header("Authorization", ("Token " + token).c_str());
-    if (post_json) {
+    if (post_body) {
         http_request_post_v2::ptr post;
         post ^= request;
-        post->set_post_data(post_json->data(), post_json->size(), "application/json");
+        post->set_post_data(post_body->data(), post_body->size(), content_type);
     }
     // run_ex: Last.fm explains its errors in the body of a 4xx reply.
     file::ptr reply = request->run_ex(url.c_str(), abort);
@@ -61,6 +61,17 @@ template <typename F> std::string with_retries(abort_callback& abort, int& error
         }
     }
     return error;
+}
+
+// One signed POST (sign-in, Love / Unlove). `path`: see upc::parse_call. Throws when Last.fm can't be reached.
+upc::call_reply signed_call(upc::lastfm_params params, const std::string& secret, const std::string& path,
+                            abort_callback& abort) {
+    const auto md5 = hasher_md5::get()->process_single_string(upc::signature_base(params, secret).c_str());
+    params.emplace_back("api_sig", pfc::format_hexdump_lowercase(md5.m_data, sizeof md5.m_data, "").c_str());
+    params.emplace_back("format", "json"); // not signed
+    const std::string body = upc::form_body(params);
+    return upc::parse_call(
+        download("https://ws.audioscrobbler.com/2.0/", abort, {}, &body, "application/x-www-form-urlencoded"), path);
 }
 
 // A track Last.fm is asked about, in the background, one request at a time.
@@ -360,6 +371,111 @@ void lastfm_forget(metadb_handle_list_cref tracks) {
         return;
     }
     metadb_io::get()->dispatch_refresh(tracks);
+}
+
+void lastfm_love(metadb_handle_list_cref tracks, bool love) {
+    const std::string key = cfg::lastfm_key.get().c_str(), secret = cfg::lastfm_secret.get().c_str(),
+                      session = cfg::lastfm_session.get().c_str();
+    if (key.empty() || secret.empty() || session.empty()) return;
+    struct item {
+        std::string record, artist, title;
+    };
+    std::vector<item> items;
+    for (const auto& track : tracks) {
+        item i;
+        if (!names_of(track, i.artist, i.title)) continue;
+        key_of(track, i.record);
+        items.push_back(std::move(i));
+    }
+    if (items.empty()) return;
+    const metadb_handle_list refresh = tracks;
+    // shortcut: a Love that fails (offline) is only reported in the console, not kept and sent later as for
+    // ListenBrainz; add a queue if that turns out to matter.
+    fb2k::splitTask([=] {
+        auto& abort = fb2k::mainAborter();
+        size_t sent = 0;
+        std::string error;
+        try {
+            for (const auto& i : items) {
+                int code = 0;
+                const auto e = with_retries(abort, code, [&](int& error_code) {
+                    const auto r = signed_call({{"api_key", key},
+                                                {"artist", i.artist},
+                                                {"method", love ? "track.love" : "track.unlove"},
+                                                {"sk", session},
+                                                {"track", i.title}},
+                                               secret, "", abort);
+                    error_code = r.error_code;
+                    return r.error;
+                });
+                if (!e.empty()) {
+                    error = i.artist + " - " + i.title + ": " + e;
+                    if (upc::is_fatal_error(code)) break; // e.g. the session was revoked: every further one fails too
+                    continue;
+                }
+                ++sent;
+                // What %lastfm_loved% shows, without asking Last.fm again.
+                if (auto t = i.record.empty() ? std::nullopt : g_store.get_lastfm_track(i.record)) {
+                    t->loved = love;
+                    g_store.put_lastfm_track(i.record, *t);
+                }
+            }
+        } catch (const exception_aborted&) {
+            return;
+        } catch (const std::exception& e) {
+            error = e.what();
+        }
+        FB2K_console_formatter() << log_prefix << "Last.fm: sent " << sent << " " << (love ? "Love" : "Unlove")
+                                 << (error.empty() ? "" : ", failed: ") << error.c_str();
+        if (sent) fb2k::inMainThread([refresh] { metadb_io::get()->dispatch_refresh(refresh); });
+    });
+}
+
+bool lastfm_sign_in(HWND parent, const std::string& key, const std::string& secret) {
+    const char* title = "Sign in to Last.fm";
+    if (key.empty() || secret.empty()) {
+        popup_message::g_show("Enter your API key and its shared secret first (both are on last.fm/api/accounts).",
+                              title);
+        return false;
+    }
+    auto result = std::make_shared<upc::call_reply>();
+    auto task = threaded_process_callback_lambda::create([=](threaded_process_status& status, abort_callback& abort) {
+        try {
+            const auto token = signed_call({{"api_key", key}, {"method", "auth.getToken"}}, secret, "$.token", abort);
+            if (!token.error.empty()) {
+                *result = token;
+                return;
+            }
+            const std::string url = upc::auth_url(key, token.value);
+            fb2k::inMainThread([url] {
+                ShellExecuteW(nullptr, L"open", pfc::stringcvt::string_wide_from_utf8(url.c_str()), nullptr, nullptr,
+                              SW_SHOWNORMAL);
+            });
+            status.set_item("Click \"Yes, allow access\" on the Last.fm page that opened in your browser.");
+            for (int i = 0; i < 100; ++i) { // 5 minutes
+                abort.sleep(3);
+                *result = signed_call({{"api_key", key}, {"method", "auth.getSession"}, {"token", token.value}},
+                                      secret, "$.session.key", abort);
+                if (result->error_code != 14) return; // 14: not allowed yet
+            }
+            result->error = "Access was not allowed within 5 minutes.";
+        } catch (const exception_aborted&) {
+            throw;
+        } catch (const std::exception& e) {
+            result->error = std::string("could not reach Last.fm: ") + e.what();
+        }
+    });
+    if (!threaded_process::g_run_modal(task, threaded_process::flag_show_abort | threaded_process::flag_show_item,
+                                       parent, title))
+        return false;
+    if (!result->error.empty()) {
+        popup_message::g_show(PFC_string_formatter() << "Last.fm: " << result->error.c_str(), title);
+        return false;
+    }
+    cfg::lastfm_key = key.c_str();
+    cfg::lastfm_secret = secret.c_str();
+    cfg::lastfm_session = result->value.c_str();
+    return true;
 }
 
 void lastfm_track_started(const metadb_handle_ptr& track) {

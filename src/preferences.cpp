@@ -6,6 +6,7 @@
 #include <helpers/atl-misc.h>
 
 #include "config.h"
+#include "core.h"
 #include "resource.h"
 
 namespace upc_cfg {
@@ -26,6 +27,8 @@ cfg_int listenbrainz_checked({0x5c0a7e31, 0xd248, 0x4f96, {0xa4, 0x1d, 0x73, 0xb
 cfg_int listenbrainz_gap({0xe83f1b57, 0x09c4, 0x4a2d, {0x87, 0xf6, 0x2c, 0x91, 0xd5, 0x4e, 0x3b, 0x10}}, 0);
 cfg_string lastfm_user({0x7a2e5d10, 0x3c84, 0x4b97, {0xa1, 0x6e, 0x58, 0x0d, 0x92, 0xf3, 0xc4, 0x1a}}, "");
 cfg_string lastfm_key({0xc19d63f7, 0x28ab, 0x4e05, {0x8d, 0x72, 0x1f, 0xa9, 0x40, 0xb6, 0x3e, 0x85}}, "");
+cfg_string lastfm_secret({0x0e6b2f7a, 0x4d19, 0x4c83, {0x9b, 0x52, 0x7f, 0x1d, 0xa0, 0x36, 0xe8, 0x94}}, "");
+cfg_string lastfm_session({0x8f3c51d2, 0xb7a4, 0x4e6f, {0x81, 0x2e, 0x4c, 0x95, 0x0b, 0x7d, 0x63, 0xaa}}, "");
 cfg_int lastfm_summary_every({0x3f9b6d52, 0xa714, 0x4c08, {0x9e, 0x31, 0x62, 0xd8, 0x0b, 0xf5, 0x47, 0xa3}}, 50);
 cfg_bool lastfm_update({0x8c41f2d7, 0x1a63, 0x4e90, {0xb5, 0x08, 0x37, 0xd2, 0x9f, 0x60, 0xa4, 0x1e}}, true);
 cfg_bool lastfm_on_end({0x24c671b2, 0x86ee, 0x4915, {0xa3, 0x78, 0xb0, 0x42, 0xf7, 0xd4, 0x40, 0x74}}, true);
@@ -80,7 +83,8 @@ const text_setting texts[] = {{IDC_KEY, key, default_key},
                               {IDC_LB_USER, listenbrainz_user, ""},
                               {IDC_LB_TOKEN, listenbrainz_token, ""},
                               {IDC_LASTFM_USER, lastfm_user, ""},
-                              {IDC_LASTFM_KEY, lastfm_key, ""}};
+                              {IDC_LASTFM_KEY, lastfm_key, ""},
+                              {IDC_LASTFM_SECRET, lastfm_secret, ""}};
 const check_setting checks[] = {{IDC_LB_AUTO, listenbrainz_auto, true},
                                 {IDC_IGNORE_OUTSIDE, ignore_outside, false}, {IDC_COUNT_SKIPS, count_skips, false}, {IDC_DEBUG, debug, false},
                                 {IDC_LOG_EVENTS, log_events, false},         {IDC_LEGACY_NAMES, legacy_names, false},
@@ -158,14 +162,27 @@ private:
         for (auto& s : numbers)
             if (has(s.id)) this->SetDlgItemInt(s.id, static_cast<UINT>(s.var.get()), FALSE);
         if (has(mode_ids[0])) show_mode(static_cast<int>(count_mode.get()));
+        show_signed_in();
         return FALSE;
     }
 
     void on_change(UINT, int id, CWindow) {
+        if (id == IDC_LASTFM_SIGNIN) {
+            // Stores the key and secret too when it works, so the boxes and the settings agree.
+            upc_fb::lastfm_sign_in(*this, text(IDC_LASTFM_KEY).c_str(), text(IDC_LASTFM_SECRET).c_str());
+            show_signed_in();
+        }
         // The mode radios sit between other controls, so Windows can't group them: tick the clicked one here.
         for (int i = 0; i < static_cast<int>(std::size(mode_ids)); ++i)
             if (id == mode_ids[i]) show_mode(i);
         m_callback->on_state_changed();
+    }
+
+    void show_signed_in() {
+        if (has(IDC_LASTFM_SIGNED))
+            uSetDlgItemText(*this, IDC_LASTFM_SIGNED,
+                            lastfm_session.get().is_empty() ? "Not signed in: Love / Unlove stay off Last.fm."
+                                                            : "Signed in: Love / Unlove are sent to Last.fm too.");
     }
 
     void show_mode(int mode) {
