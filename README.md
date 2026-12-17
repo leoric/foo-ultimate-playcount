@@ -181,6 +181,12 @@ When Last.fm is asked:
 Each of the three automatic kinds (track start, track end, background) has its own switch on the Last.fm page. All
 are on by default.
 
+**Compare the album field** (Last.fm page, off by default). Last.fm counts a song once for all its albums. With
+this on, a track counts only the scrobbles whose album is the track's `%album%` (upper and lower case and extra
+spaces do not matter), so a live version and the studio album keep their own counts. A track without an album tag
+still counts all its scrobbles. Numbers already stored change the next time the track is asked about; right-click ›
+**Update from Last.fm** does it at once.
+
 **Console.** Lookups do not print one line each. After every 50 tracks (you can change the number on the Last.fm
 page) there is one summary line, for example:
 `Last.fm: checked 50 tracks, updated 7 tracks with 23 new plays, 2 newly loved; 1204 waiting`. A long run also

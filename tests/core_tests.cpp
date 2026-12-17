@@ -631,7 +631,11 @@ static void test_lastfm_parse() {
     // Last.fm sends a single play as an object, not an array
     r = upc::parse_track_scrobbles(
         R"({"trackscrobbles":{"track":{"artist":{"#text":"A"},"name":"T","date":{"uts":"5"}},"@attr":{"totalPages":"1","total":"1"}}})");
-    CHECK(r.error.empty() && r.items.size() == 1 && r.items[0].at == 5);
+    CHECK(r.error.empty() && r.items.size() == 1 && r.items[0].at == 5 && r.items[0].album.empty());
+    // each scrobble carries its album, for lastfm_compare_album
+    r = upc::parse_track_scrobbles(
+        R"({"trackscrobbles":{"track":{"artist":{"#text":"A"},"album":{"#text":"Live"},"name":"T","date":{"uts":"5"}},"@attr":{"totalPages":"1","total":"1"}}})");
+    CHECK(r.error.empty() && r.items.size() == 1 && r.items[0].album == "Live");
     r = upc::parse_track_scrobbles(R"({"trackscrobbles":{"track":[],"@attr":{"totalPages":"0","total":"0"}}})");
     CHECK(r.error.empty() && r.items.empty() && r.pages == 1);
     CHECK(!upc::parse_track_scrobbles("{}").error.empty());

@@ -75,7 +75,8 @@ track_page parse_tracks(const std::string& json, const std::string& root, const 
     const bool one = text(head.s, 2) == "object";
     const std::string source = one ? "json_array(json(json_extract(?1,'" + list + "')))" : "?1,'" + list + "'";
     statement rows(mem.db, "SELECT json_extract(value,'" + artist_path + "'), json_extract(value,'$.name'),"
-                           "json_extract(value,'$.mbid'), json_extract(value,'$.date.uts') FROM json_each(" + source + ")");
+                           "json_extract(value,'$.mbid'), json_extract(value,'$.date.uts'), json_extract(value,'$.album.\"#text\"')"
+                           " FROM json_each(" + source + ")");
     if (!rows.s) {
         out.error = unreadable;
         return out;
@@ -88,6 +89,7 @@ track_page parse_tracks(const std::string& json, const std::string& root, const 
         r.artist = text(rows.s, 0);
         r.track = text(rows.s, 1);
         r.mbid = text(rows.s, 2);
+        r.album = text(rows.s, 4); // scrobbles only
         out.items.push_back(std::move(r));
     }
     return out;

@@ -77,6 +77,7 @@ upc::call_reply signed_call(upc::lastfm_params params, const std::string& secret
 // A track Last.fm is asked about, in the background, one request at a time.
 struct job {
     std::string key, artist, title;
+    std::string album; // set when only this album's scrobbles count (lastfm_compare_album)
     metadb_handle_ptr track;
     clock_type::time_point not_before;
     const char* why = ""; // for the log: what asked for it
@@ -197,6 +198,10 @@ private:
             t.loved = info.loved;
             t.fetched_at = unix_now();
             // The dates are a bonus: if this reply isn't what we expect, the count and loved mark still stand.
+            // Comparing albums, the count is made from them, so without them there is nothing to store.
+            const bool by_album = !j.album.empty();
+            const std::string album = upc::match_key(j.album, "");
+            // shortcut: 25 pages of 200 scrobbles; past 5,000 plays of one track the album count stops there.
             for (int page = 1; info.playcount > 0 && page <= 25; ++page) {
                 m_abort.sleep(0.25);
                 upc::track_page p;
@@ -212,11 +217,18 @@ private:
                         FB2K_console_formatter() << log_prefix << "Last.fm: could not read the dates of the plays of "
                                                  << j.artist.c_str() << " - " << j.title.c_str() << ": " << e.c_str();
                     }
+                    if (by_album) {
+                        ++m_failed;
+                        m_last_error = e;
+                        return;
+                    }
                     break;
                 }
-                for (const auto& r : p.items) t.times.push_back(r.at);
+                for (const auto& r : p.items)
+                    if (!by_album || upc::match_key(r.album, "") == album) t.times.push_back(r.at);
                 if (page >= p.pages) break;
             }
+            if (by_album) t.playcount = static_cast<uint32_t>(t.times.size());
             // The key from now, not from when the track was queued: its tags may have been edited since.
             std::string key;
             if (!key_of(j.track, key)) return;
@@ -329,6 +341,12 @@ bool queue_track(const metadb_handle_ptr& track, bool front, std::chrono::second
     job j;
     j.why = why;
     if (is_ignored(track) || !key_of(track, j.key) || !names_of(track, j.artist, j.title)) return false;
+    if (cfg::lastfm_compare_album.get()) { // a track without an album tag counts all its scrobbles
+        static const auto album = compile("[%album%]");
+        pfc::string8 s;
+        track->format_title(nullptr, s, album, nullptr);
+        j.album = s.c_str();
+    }
     j.track = track;
     j.not_before = clock_type::now() + delay;
     the_updater().add(std::move(j), front, user, api_key);

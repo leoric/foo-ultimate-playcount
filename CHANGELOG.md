@@ -3,6 +3,15 @@
 What changed in each version of Ultimate Playcount, in plain words. The list starts at version 0.14.0; everything
 the component can do is in the [README](README.md).
 
+## [0.19.0] - 2026-12-17
+
+### Added
+
+- **Compare the album field** on the Last.fm page
+  ([#3](https://github.com/r1vage/ultimate-playcount/issues/3)). When on, a track's Last.fm play count and dates
+  come only from the scrobbles of its own album, so different releases of a song are no longer counted together.
+  Off by default.
+
 ## [0.18.0] - 2026-12-17
 
 ### Added

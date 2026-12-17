@@ -33,6 +33,7 @@ extern cfg_int lastfm_summary_every;  // tracks looked up between two summary li
 extern cfg_bool lastfm_update;    // ask Last.fm about a track when it starts playing
 extern cfg_bool lastfm_on_end;    // ... and again shortly after it ends (the scrobble)
 extern cfg_bool lastfm_background; // ... and slowly about all tracks in the background
+extern cfg_bool lastfm_compare_album; // count only the scrobbles whose album is the track's
 extern cfg_bool lastfm_feeds;     // the standard playcount / first / last played fields show Last.fm's when higher (display only)
 extern cfg_bool count_skips;      // log a skip when a track is left before it counted as played
 extern cfg_bool ignore_outside;
