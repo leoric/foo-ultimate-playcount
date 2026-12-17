@@ -320,6 +320,9 @@ static void test_merge() {
     auto m = upc::merge(ours, old);
     CHECK(m.playcount == 10 && m.first_played == 1000 && m.last_played == 9000 && m.added == 500);
     CHECK(m.rating == 4 && m.loved); // existing rating wins
+    upc::record hated;
+    hated.loved = -1;
+    CHECK(upc::merge(hated, old).loved == -1 && upc::merge(upc::record{}, hated).loved == -1); // a set mark stays
     CHECK(upc::same_stats(upc::merge(m, old), m)); // importing twice changes nothing
     CHECK(upc::merge(upc::record{}, old).rating == 2);
     CHECK(!upc::same_stats(m, ours));
@@ -460,30 +463,45 @@ static void test_listenbrainz_loved() {
     const std::string id = "40313583-d07e-4ed3-a2db-1a6d3f63906e";
     CHECK(upc::is_mbid(id) && !upc::is_mbid("\"},x") && !upc::is_mbid(""));
     CHECK(upc::parse_lookup("{\"recording_mbid\":\"" + id + "\"}") == id && upc::parse_lookup("{}").empty());
-    CHECK(upc::feedback_body(id, false) == "{\"recording_mbid\":\"" + id + "\",\"score\":0}");
+    CHECK(upc::feedback_body(id, 0) == "{\"recording_mbid\":\"" + id + "\",\"score\":0}");
+    CHECK(upc::feedback_body(id, -1) == "{\"recording_mbid\":\"" + id + "\",\"score\":-1}");
+    CHECK(upc::feedback_url("u", -1, 1000, 0).find("score=-1&") != std::string::npos);
 
     const auto path = (std::filesystem::temp_directory_path() / "upc_loved.db").string();
     std::filesystem::remove(path);
     const auto muse = upc::match_key("Muse", "Hysteria");
+    const auto bad = upc::match_key("Bad", "Song");
+    const std::vector<upc::lastfm_row> hated{{"Bad", "Song", "", "id-h", 0}};
     {
         upc::store s;
         s.open(path);
-        CHECK(s.set_loved(f.items) && !s.set_loved(f.items)); // the same again changes nothing
-        CHECK(s.is_loved({muse}) && s.is_loved({}, "id-3") && !s.is_loved({upc::match_key("", "")}));
-        s.mark_loved(muse, "id-1", false);
-        CHECK(!s.is_loved({muse}, "id-1"));
-        s.mark_loved(muse, "id-9", true);
+        CHECK(s.set_loved(f.items, hated) && !s.set_loved(f.items, hated)); // the same again changes nothing
+        CHECK(s.lb_score({muse}) == 1 && s.lb_score({}, "id-3") == 1 && !s.lb_score({upc::match_key("", "")}));
+        CHECK(s.lb_score({bad}) == -1 && s.lb_score({}, "id-h") == -1);
+        CHECK(s.set_loved(f.items, {}) && !s.lb_score({bad})); // a hate taken back on ListenBrainz goes here too
+        s.mark_loved(bad, "id-h", -1);
+        s.mark_loved(bad, "id-h", 1); // one mark per track: love replaces hate
+        CHECK(s.lb_score({bad}, "id-h") == 1);
+        s.mark_loved(bad, "id-h", 0);
+        CHECK(!s.lb_score({bad}, "id-h"));
+        s.mark_loved(muse, "id-1", 0);
+        CHECK(!s.lb_score({muse}, "id-1"));
+        s.mark_loved(muse, "id-9", 1);
 
         // Offline: shown at once, kept over what ListenBrainz still says, and the last switch wins.
-        const upc::pending_love off{"Muse", "Hysteria", "", false}, on{"A", "New", "", true};
+        const upc::pending_love off{"Muse", "Hysteria", "", 0}, on{"A", "New", "", 1}, hate{"Bad", "Song", "", -1};
         s.queue_love(off);
         s.queue_love(on);
-        s.set_loved(f.items);
-        CHECK(!s.is_loved({muse}) && s.is_loved({upc::match_key("A", "New")}) && s.pending_loves().size() == 2);
-        s.queue_love({"Muse", "Hysteria", "", true});
-        CHECK(!s.finish_love(off) && s.is_loved({muse}));
-        CHECK(s.finish_love(on) && s.finish_love({"Muse", "Hysteria", "", true}) && s.pending_loves().empty());
-        s.mark_loved(muse, "id-9", true);
+        s.queue_love(hate);
+        s.set_loved(f.items, {});
+        CHECK(!s.lb_score({muse}) && s.lb_score({upc::match_key("A", "New")}) == 1 && s.lb_score({bad}) == -1);
+        CHECK(s.pending_loves().size() == 3);
+        s.queue_love({"Muse", "Hysteria", "", 1});
+        CHECK(!s.finish_love(off) && s.lb_score({muse}) == 1);
+        CHECK(s.finish_love(on) && s.finish_love(hate) && s.finish_love({"Muse", "Hysteria", "", 1}));
+        CHECK(s.pending_loves().empty());
+        s.mark_loved(muse, "id-9", 1);
+        s.mark_loved(bad, "id-h", -1);
         std::vector<upc::lastfm_row> added;
         CHECK(s.add_listens({{"Muse", "Hysteria", "Absolution", "", 1}, {"muse", "Uprising", "", "", 2}}, &added) == 2);
         CHECK(added.size() == 2 && s.artist_listens("MUSE") == 2 && s.album_listens("Muse", "absolution") == 1);
@@ -491,9 +509,9 @@ static void test_listenbrainz_loved() {
         // Scrobbled with a suffix, loved under MusicBrainz's plain name: the listen's id ties them.
         const auto cover = upc::match_key("Cover Band", "Old Song (The Originals)");
         s.add_listens({{"Cover Band", "Old Song (The Originals)", "", "id-c", 3}});
-        CHECK(!s.is_loved({cover}) && s.listen_mbid({cover}) == "id-c");
-        s.mark_loved(upc::match_key("Cover Band", "Old Song"), "id-c", true);
-        CHECK(s.is_loved({cover}));
+        CHECK(!s.lb_score({cover}) && s.listen_mbid({cover}) == "id-c");
+        s.mark_loved(upc::match_key("Cover Band", "Old Song"), "id-c", 1);
+        CHECK(s.lb_score({cover}) == 1);
         // The same recording heard under its plain name counts for the suffixed one too.
         s.add_listens({{"Cover Band", "Old Song", "", "id-c", 4}});
         CHECK((s.listen_times({cover}) == std::vector<int64_t>{3, 4}));
@@ -501,7 +519,20 @@ static void test_listenbrainz_loved() {
     {
         upc::store s;
         s.open(path);
-        CHECK(s.is_loved({muse}) && s.is_loved({}, "id-9") && s.artist_listens("Muse") == 2);
+        CHECK(s.lb_score({muse}) == 1 && s.lb_score({}, "id-9") == 1 && s.lb_score({bad}) == -1);
+        CHECK(s.artist_listens("Muse") == 2);
+    }
+    std::filesystem::remove(path);
+    {
+        // A database from before 0.18 has no score column: its rows stay loved.
+        sqlite3* db = nullptr;
+        sqlite3_open(path.c_str(), &db);
+        sqlite3_exec(db, "CREATE TABLE lb_loved (mkey TEXT NOT NULL, mbid TEXT NOT NULL, PRIMARY KEY (mkey, mbid)) "
+                         "WITHOUT ROWID; INSERT INTO lb_loved VALUES ('old^_one', 'id-o')", nullptr, nullptr, nullptr);
+        sqlite3_close(db);
+        upc::store s;
+        s.open(path);
+        CHECK(s.lb_score({}, "id-o") == 1);
     }
     std::filesystem::remove(path);
 }

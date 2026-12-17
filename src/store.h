@@ -19,7 +19,7 @@ struct record {
     int64_t first_played = 0, last_played = 0, added = 0; // unix time, 0 = never
     uint32_t playcount = 0;
     uint32_t rating = 0; // 0 = none, 1..5
-    bool loved = false;
+    int loved = 0;       // 1 = loved, -1 = hated, 0 = neither
     // Readable label, refreshed on every write, so a cleanup tool can show records whose track is gone.
     std::string artist, title, album, path;
     uint32_t subsong = 0; // with path: which track of a multi-track file (cue sheet)
@@ -34,10 +34,10 @@ struct lastfm_row {
 // For comparing names: ASCII upper case folded, spaces collapsed. Nothing cleverer.
 std::string match_key(const std::string& artist, const std::string& title);
 
-// A Love / Unlove that ListenBrainz has not confirmed yet.
+// A Love / Hate / Unlove that ListenBrainz has not confirmed yet.
 struct pending_love {
     std::string artist, title, mbid; // mbid empty: looked up when it is sent
-    bool love = true;
+    int score = 1;                   // ListenBrainz's own scale: 1 = love, -1 = hate, 0 = neither
 };
 
 // What Last.fm itself reports for one track of the user.
@@ -105,12 +105,13 @@ public:
     // All stored listens of an artist, or of one of their releases (case and extra spaces ignored).
     size_t artist_listens(const std::string& artist) const;
     size_t album_listens(const std::string& artist, const std::string& release) const;
-    // The tracks loved on ListenBrainz (`mbid` and/or artist and title). set_loved replaces them all and says whether
-    // anything changed; mark_loved changes one.
-    bool set_loved(const std::vector<lastfm_row>& rows);
-    void mark_loved(const std::string& mkey, const std::string& mbid, bool loved);
-    bool is_loved(const std::vector<std::string>& mkeys, const std::string& mbid = {}) const;
-    // Love / Unlove waiting to be sent, one per artist and title (the last one wins). queue_love shows it at once,
+    // The tracks loved and hated on ListenBrainz (`mbid` and/or artist and title). set_loved replaces them all and
+    // says whether anything changed; mark_loved changes one (score 1, -1, or 0 to drop it).
+    bool set_loved(const std::vector<lastfm_row>& loved, const std::vector<lastfm_row>& hated);
+    void mark_loved(const std::string& mkey, const std::string& mbid, int score);
+    // 1 = loved, -1 = hated, 0 = neither.
+    int lb_score(const std::vector<std::string>& mkeys, const std::string& mbid = {}) const;
+    // Love / Hate / Unlove waiting to be sent, one per artist and title (the last one wins). queue_love shows it at once,
     // and set_loved keeps showing it until finish_love says it arrived. finish_love is false when the track has been
     // switched the other way meanwhile.
     // The recording id ListenBrainz gave the listens stored under these match keys (a loved one first), or empty.
@@ -151,6 +152,7 @@ private:
     std::unordered_map<std::string, std::unordered_set<std::string>> m_listen_ids; // match key -> recording ids
     std::unordered_map<std::string, size_t> m_artist_listens, m_album_listens; // by folded artist [+ release]
     std::unordered_set<std::string> m_loved, m_loved_mbid;                      // ListenBrainz: match keys, ids
+    std::unordered_set<std::string> m_hated, m_hated_mbid;
     size_t m_listens_total = 0;
     int64_t m_listens_latest = 0;
 };

@@ -36,7 +36,7 @@ std::string listens_url(const std::string& user, int count, int64_t max_ts, int6
 // False when the cursor can't move: no further page.
 bool next_page(bool forward, int64_t oldest, int64_t newest, int64_t& max_ts, int64_t& min_ts);
 
-// One page of GET /1/feedback/user/<name>/get-feedback?score=1&metadata=true: the loved tracks.
+// One page of GET /1/feedback/user/<name>/get-feedback?score=<1 or -1>&metadata=true: the loved or hated tracks.
 struct feedback_page {
     std::vector<lastfm_row> items; // artist, track (empty when ListenBrainz doesn't know them), mbid
     size_t raw_count = 0;
@@ -45,13 +45,14 @@ struct feedback_page {
     std::string error;             // empty = fine
 };
 feedback_page parse_feedback(const std::string& json);
-std::string feedback_url(const std::string& user, int count, size_t offset);
+std::string feedback_url(const std::string& user, int score, int count, size_t offset);
 
 // Finding the recording id of a track without one (needs the user token).
 std::string lookup_url(const std::string& artist, const std::string& title);
 std::string parse_lookup(const std::string& json); // the recording id, empty = not found
 // Body of POST /1/feedback/recording-feedback. `mbid` must be a plain recording id (see is_mbid).
-std::string feedback_body(const std::string& mbid, bool love);
+// `score`: 1 = love, -1 = hate, 0 = neither.
+std::string feedback_body(const std::string& mbid, int score);
 bool is_mbid(const std::string& s);
 
 // Busy or temporary: rate limit and server errors.

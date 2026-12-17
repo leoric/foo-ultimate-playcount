@@ -741,7 +741,9 @@ public:
         if (f.what == value::listens_loved) {
             std::vector<std::string> keys;
             std::string mbid;
-            return listen_keys(rec, keys, mbid) && g_store.is_loved(keys, mbid) && write_int(out, 1);
+            if (!listen_keys(rec, keys, mbid)) return false;
+            const int score = g_store.lb_score(keys, mbid);
+            return score && write_int(out, score);
         }
         if (f.what == value::listens_artist || f.what == value::listens_album) {
             if (!g_store.listens_total()) return false;
@@ -805,7 +807,7 @@ public:
 
         switch (f.what) {
         case value::rating: return r->rating && write_int(out, r->rating);
-        case value::loved: return r->loved && write_int(out, 1);
+        case value::loved: return r->loved && write_int(out, r->loved); // 1 loved, -1 hated
         default: break;
         }
         const int64_t ts = f.which == date::added ? r->added
@@ -886,26 +888,32 @@ FB2K_SERVICE_FACTORY(menu_rating);
 class menu_love : public contextmenu_item_simple {
 public:
     GUID get_parent() override { return guid_menu_love; }
-    unsigned get_num_items() override { return 4; }
-    // 2 and 3 keep the mark here and send nothing (for skins that send to a service themselves).
-    void get_item_name(unsigned i, pfc::string_base& out) override {
+    // The numbers make the GUIDs and never change; `shown` is the order on screen. Unlove clears a hate too.
+    // The "this computer only" ones keep the mark here and send nothing (for skins that send to a service themselves).
+    enum { love, unlove, love_here, unlove_here, hate, hate_here, count };
+    static constexpr unsigned shown[count] = {love, hate, unlove, love_here, hate_here, unlove_here};
+    static bool here_only(unsigned i) { return i == love_here || i == unlove_here || i == hate_here; }
+
+    unsigned get_num_items() override { return count; }
+    void get_item_name(unsigned pos, pfc::string_base& out) override {
         static const char* const names[] = {"Love", "Unlove", "Love (this computer only)",
-                                            "Unlove (this computer only)"};
-        out = names[i];
+                                            "Unlove (this computer only)", "Hate", "Hate (this computer only)"};
+        out = names[shown[pos]];
     }
-    GUID get_item_guid(unsigned i) override { return nth_guid(guid_love_items, i); }
-    bool get_item_description(unsigned i, pfc::string_base& out) override {
-        out = i < 2 ? "Marks or unmarks the selected tracks as loved here, on ListenBrainz (with a user token) and on "
-                      "Last.fm (once signed in)."
-                    : "Marks or unmarks the selected tracks as loved here only.";
+    GUID get_item_guid(unsigned pos) override { return nth_guid(guid_love_items, shown[pos]); }
+    bool get_item_description(unsigned pos, pfc::string_base& out) override {
+        out = here_only(shown[pos]) ? "Sets the loved / hated mark of the selected tracks here only."
+                                    : "Sets the loved / hated mark of the selected tracks here, on ListenBrainz (with a "
+                                      "user token) and on Last.fm (once signed in; Last.fm has no hate: it unloves).";
         return true;
     }
-    void context_command(unsigned i, metadb_handle_list_cref tracks, const GUID&) override {
-        const bool love = i == 0 || i == 2;
-        update_records(tracks, [love](upc::record& r, int64_t) { r.loved = love; });
-        if (i < 2) {
-            listenbrainz_love(tracks, love);
-            lastfm_love(tracks, love);
+    void context_command(unsigned pos, metadb_handle_list_cref tracks, const GUID&) override {
+        const unsigned i = shown[pos];
+        const int score = i == love || i == love_here ? 1 : i == hate || i == hate_here ? -1 : 0;
+        update_records(tracks, [score](upc::record& r, int64_t) { r.loved = score; });
+        if (!here_only(i)) {
+            listenbrainz_love(tracks, score);
+            lastfm_love(tracks, score == 1);
         }
     }
 };
@@ -970,7 +978,7 @@ private:
         size_t lastfm_tracks = 0, listens = 0;
         bool lastfm_loved = false;
         dates lastfm_dates, listen_dates;
-        bool listens_loved = false;
+        int listens_loved = 0; // 1 loved, -1 hated
         for (const auto& track : tracks) {
             const auto rec = track->query_v2_();
             std::string key;
@@ -993,7 +1001,7 @@ private:
             }
             std::vector<std::string> mkeys;
             std::string mbid;
-            if (listen_keys(rec, mkeys, mbid) && g_store.is_loved(mkeys, mbid)) listens_loved = true;
+            if (listen_keys(rec, mkeys, mbid) && !listens_loved) listens_loved = g_store.lb_score(mkeys, mbid);
             if (g_store.listens_total()) {
                 const auto times = listens_of(rec);
                 listens += times.size();
@@ -1012,7 +1020,7 @@ private:
             auto row = section(group);
             row(one ? "Play count" : "Play count (total)", std::to_string(sum.playcount));
             if (one && sum.rating) row("Rating", std::to_string(sum.rating));
-            if (one && sum.loved) row("Loved", "Yes");
+            if (one && sum.loved) row("Loved", sum.loved > 0 ? "Yes" : "Hated");
             row("First played", date(sum.first_played));
             row("Last played", date(sum.last_played));
             row("Added", date(sum.added));
@@ -1036,7 +1044,7 @@ private:
         if ((listens || (one && listens_loved)) && (!wanted || wanted->is_group_wanted(group_listens))) {
             auto row = section(group_listens);
             if (listens) row(one ? "Listens" : "Listens (total)", std::to_string(listens));
-            if (one && listens_loved) row("Loved", "Yes");
+            if (one && listens_loved) row("Loved", listens_loved > 0 ? "Yes" : "Hated");
             row("First listened", date(listen_dates.first));
             row("Last listened", date(listen_dates.last));
         }
@@ -1297,7 +1305,7 @@ void import_loved(bool listenbrainz) {
         if (!hit) continue;
         ++matched;
         upc::record r;
-        r.loved = true; // merge only ever adds the mark, it never removes one
+        r.loved = 1; // merge only ever adds the mark: it never removes one or turns a hate into a love
         plan.add(track, r);
     }
     plan.confirm_and_apply((site + " loved tracks").c_str(), PFC_string_formatter() << site.c_str() << " has " << loved.size()

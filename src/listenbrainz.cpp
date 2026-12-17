@@ -24,7 +24,7 @@ namespace {
 constexpr int page_size = 1000; // the most ListenBrainz returns per request
 
 struct fetched {
-    std::vector<upc::lastfm_row> rows;
+    std::vector<upc::lastfm_row> rows, hated;
     std::string error;
 };
 
@@ -80,18 +80,27 @@ std::string fetch_listens(const std::string& user, int64_t since, std::vector<up
     }
 }
 
-std::string fetch_loved(const std::string& user, std::vector<upc::lastfm_row>& rows, abort_callback& abort) {
+// The loved (score 1) or hated (score -1) tracks. Returns the error text, empty = fine.
+std::string fetch_feedback(const std::string& user, int score, std::vector<upc::lastfm_row>& rows,
+                           abort_callback& abort) {
     size_t offset = 0;
     for (;;) {
         abort.check();
-        const auto page = with_retries<upc::feedback_page>(
-            abort, [&] { return upc::parse_feedback(http_get(upc::feedback_url(user, page_size, offset), abort)); });
+        const auto page = with_retries<upc::feedback_page>(abort, [&] {
+            return upc::parse_feedback(http_get(upc::feedback_url(user, score, page_size, offset), abort));
+        });
         if (!page.error.empty()) return page.error;
         rows.insert(rows.end(), page.items.begin(), page.items.end());
         offset += page.raw_count;
         if (!page.raw_count || offset >= page.total) return {};
         abort.sleep(0.5);
     }
+}
+
+std::string fetch_loved(const std::string& user, std::vector<upc::lastfm_row>& loved,
+                        std::vector<upc::lastfm_row>& hated, abort_callback& abort) {
+    auto error = fetch_feedback(user, 1, loved, abort);
+    return error.empty() ? fetch_feedback(user, -1, hated, abort) : error;
 }
 
 // Redraws the tracks the new listens can belong to (same artist or recording id). Main thread.
@@ -121,7 +130,7 @@ void refresh_listened(const std::vector<upc::lastfm_row>& added) {
     if (changed.get_count()) metadb_io::get()->dispatch_refresh(changed);
 }
 
-// Sends the waiting Love / Unlove. Throws when ListenBrainz can't be reached; what is left stays queued.
+// Sends the waiting Love / Hate / Unlove. Throws when ListenBrainz can't be reached; what is left stays queued.
 void send_loves(const std::string& token, abort_callback& abort) {
     size_t sent = 0;
     std::string error;
@@ -137,27 +146,27 @@ void send_loves(const std::string& token, abort_callback& abort) {
                     break;
                 }
                 error = "ListenBrainz doesn't know " + p.artist + " - " + p.title;
-                if (g_store.finish_love(p)) g_store.mark_loved(upc::match_key(p.artist, p.title), "", false);
+                if (g_store.finish_love(p)) g_store.mark_loved(upc::match_key(p.artist, p.title), "", 0);
                 continue;
             }
         }
         const std::string reply = http_post_json("https://api.listenbrainz.org/1/feedback/recording-feedback",
-                                                 upc::feedback_body(p.mbid, p.love), token, abort);
+                                                 upc::feedback_body(p.mbid, p.score), token, abort);
         // success is {"status":"ok"}; anything else explains itself
         if (reply.find("\"ok\"") == std::string::npos) {
             error = reply.substr(0, 200);
             continue;
         }
-        if (g_store.finish_love(p)) g_store.mark_loved(upc::match_key(p.artist, p.title), p.mbid, p.love);
+        if (g_store.finish_love(p)) g_store.mark_loved(upc::match_key(p.artist, p.title), p.mbid, p.score);
         ++sent;
         abort.sleep(0.3);
     }
     if (sent || !error.empty())
-        FB2K_console_formatter() << log_prefix << "ListenBrainz: sent " << sent << " Love / Unlove"
+        FB2K_console_formatter() << log_prefix << "ListenBrainz: sent " << sent << " Love / Hate / Unlove"
                                  << (error.empty() ? "" : ": ") << error.c_str();
 }
 
-// One background thread, one job at a time: the automatic sync and sending Love / Unlove.
+// One background thread, one job at a time: the automatic sync and sending Love / Hate / Unlove.
 class worker {
 public:
     ~worker() { stop(); }
@@ -253,7 +262,7 @@ void auto_tick() {
             ~done() { g_syncing = false; }
         } reset;
         if (!token.empty()) send_loves(token, abort);
-        std::vector<upc::lastfm_row> rows, loved;
+        std::vector<upc::lastfm_row> rows, loved, hated;
         auto added = std::make_shared<std::vector<upc::lastfm_row>>();
         std::string error = fetch_listens(user, since, rows, abort);
         if (error.empty() && !rows.empty()) g_store.add_listens(rows, added.get());
@@ -276,8 +285,8 @@ void auto_tick() {
         }
         bool loved_changed = false;
         if (error.empty() && loved_too) {
-            error = fetch_loved(user, loved, abort);
-            if (error.empty()) loved_changed = g_store.set_loved(loved);
+            error = fetch_loved(user, loved, hated, abort);
+            if (error.empty()) loved_changed = g_store.set_loved(loved, hated);
         }
         if (!error.empty()) FB2K_console_formatter() << log_prefix << "ListenBrainz: " << error.c_str();
         if (!added->empty() && cfg::debug.get())
@@ -304,7 +313,7 @@ FB2K_SERVICE_FACTORY(auto_sync);
 
 void listenbrainz_track_ended() { g_due = unix_now() + after_track; }
 
-void listenbrainz_love(metadb_handle_list_cref tracks, bool love) {
+void listenbrainz_love(metadb_handle_list_cref tracks, int score) {
     if (std::string(cfg::listenbrainz_user.get().c_str()).empty() || !g_store.is_open()) return;
     // Queued first, so the mark shows at once and is not lost when offline.
     for (const auto& track : tracks) {
@@ -313,13 +322,13 @@ void listenbrainz_love(metadb_handle_list_cref tracks, bool love) {
         if (!names_of(track, p.artist, p.title) || !listen_keys(track->query_v2_(), keys, p.mbid)) continue;
         if (!upc::is_mbid(p.mbid)) p.mbid = g_store.listen_mbid(keys);
         if (!upc::is_mbid(p.mbid)) p.mbid.clear();
-        p.love = love;
+        p.score = score;
         g_store.queue_love(p);
     }
     metadb_io::get()->dispatch_refresh(tracks);
     const std::string token = cfg::listenbrainz_token.get().c_str();
     if (token.empty()) {
-        FB2K_console_formatter() << log_prefix << "ListenBrainz: enter your user token to send Love / Unlove";
+        FB2K_console_formatter() << log_prefix << "ListenBrainz: enter your user token to send Love / Hate / Unlove";
         return;
     }
     the_worker().add([token](abort_callback& abort) { send_loves(token, abort); });
@@ -337,7 +346,7 @@ bool download_listenbrainz_loved(std::vector<upc::lastfm_row>& out) {
     auto result = std::make_shared<fetched>();
     auto task = threaded_process_callback_lambda::create([=](threaded_process_status&, abort_callback& abort) {
         try {
-            result->error = fetch_loved(user, result->rows, abort);
+            result->error = fetch_loved(user, result->rows, result->hated, abort);
         } catch (const exception_aborted&) {
             throw;
         } catch (const std::exception& e) {
@@ -352,7 +361,7 @@ bool download_listenbrainz_loved(std::vector<upc::lastfm_row>& out) {
                               title);
         return false;
     }
-    g_store.set_loved(result->rows);
+    g_store.set_loved(result->rows, result->hated);
     out = std::move(result->rows);
     return true;
 }

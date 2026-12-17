@@ -27,8 +27,8 @@ numbers from Last.fm and ListenBrainz too.
 - **Last.fm numbers** for every track: play count, loved mark and play dates, straight from Last.fm. They are asked
   for when a track starts and ends and slowly in the background, with one short summary line in the console.
   You can import your loved tracks from Last.fm, and send Love and Unlove to it once signed in.
-- **ListenBrainz** listens and loved tracks, fetched by itself and counted per track, artist and album. Love and
-  Unlove can be sent to ListenBrainz.
+- **ListenBrainz** listens and loved / hated tracks, fetched by itself and counted per track, artist and album.
+  Love, Hate and Unlove can be sent to ListenBrainz.
 - **Show the higher count** (optional): the play count field can show the Last.fm or ListenBrainz count when it is
   higher than the local one, without changing your records.
 - **Imports** from Playcount 2003, foo_playcount and Enhanced Playback Statistics, each with a preview and a backup.
@@ -56,7 +56,7 @@ Playcount 2003 work as they are.
 |---|---|
 | `%upc_playcount%` | Number of plays (0 if never played) |
 | `%upc_rating%` | 1 to 5, empty if not rated |
-| `%upc_loved%` | 1 if loved, otherwise empty |
+| `%upc_loved%` | 1 if loved, -1 if hated, otherwise empty |
 | `%upc_added%`, `%upc_first_played%`, `%upc_last_played%` | A date like `2026-10-16 13:05:09` (your local time) |
 | the same with `_ts` on the end | The date as a Unix timestamp |
 | the same with `_ago` on the end | How long ago, like `3wk 2d`, `5d 4h`, `2h 7m` |
@@ -70,7 +70,7 @@ Playcount 2003 work as they are.
 | `%upc_lastfm_first_played%`, `%upc_lastfm_last_played%` | First and last play according to Last.fm |
 | `%upc_lastfm_played_times_js%`, `%upc_lastfm_played_times%` | Last.fm's plays of the track (milliseconds or dates) |
 | `%upc_listenbrainz_playcount%`, `_first_played`, `_last_played`, `_played_times_js`, `_played_times` | The same, from ListenBrainz |
-| `%upc_listenbrainz_loved%` | 1 when you loved the track on ListenBrainz |
+| `%upc_listenbrainz_loved%` | 1 when you loved the track on ListenBrainz, -1 when you hated it |
 | `%upc_listenbrainz_artist_playcount%`, `%upc_listenbrainz_album_playcount%` | All your listens of the artist, and of this album by them |
 
 ### Fields from other components
@@ -91,9 +91,10 @@ Playcount › Records and fields, then restart). Do not switch one on while that
 - **Properties › Details** has an **Ultimate Playcount** section: play count, rating, loved, first and last
   played, added, recent plays and skips. Last.fm and ListenBrainz get their own sections, so the sources are never
   mixed. With several tracks selected you see totals and the earliest and latest dates.
-- **Right-click › Ultimate Playcount:** Rating (set 1 to 5, one up, one down, clear); **Love** and **Unlove** (here,
-  on ListenBrainz with a user token and on Last.fm once signed in) and **Love / Unlove (this computer only)**, which
-  send nothing; **Update from Last.fm** and **Forget Last.fm numbers**.
+- **Right-click › Ultimate Playcount:** Rating (set 1 to 5, one up, one down, clear); **Love**, **Hate** and
+  **Unlove** (here, on ListenBrainz with a user token and on Last.fm once signed in) and the same three **(this
+  computer only)**, which send nothing; **Update from Last.fm** and **Forget Last.fm numbers**. A track is loved,
+  hated or neither: **Unlove** clears a hate too. Last.fm has no hate, so **Hate** unloves the track there.
 - **Library › Ultimate Playcount** has four parts: imports from other components, Last.fm, ListenBrainz, and
   **Clean database...**.
 - Scripts that call the old `Playcount 2003/Rating/...` menu paths need the new name, `Ultimate Playcount/Rating/...`.
@@ -224,13 +225,14 @@ original artist of a cover is often left out). Your listens keep the name they w
 - **Library › Ultimate Playcount › Sync ListenBrainz history...** does the same by hand, shows how many are new, and
   adds them only after you say yes, with a backup first. **Download all ListenBrainz history...** reads the whole
   history again by hand.
-- The loved tracks are stored here, so they show without a connection. A Love or Unlove made offline shows at once,
-  is kept (also over a restart) and sent when ListenBrainz can be reached again.
-- **Love (this computer only)** and **Unlove (this computer only)** change the mark here and send nothing.
-- **Import loved tracks from ListenBrainz...** sets the loved mark here for them. Nothing is unmarked.
+- The loved and hated tracks are stored here, so they show without a connection. A Love, Hate or Unlove made offline
+  shows at once, is kept (also over a restart) and sent when ListenBrainz can be reached again.
+- The **(this computer only)** entries change the mark here and send nothing.
+- **Import loved tracks from ListenBrainz...** sets the loved mark here for them. Nothing is unmarked, and a track
+  you marked as hated here stays hated.
 - ListenBrainz listens are kept apart from your local plays and from Last.fm. Listens you delete on ListenBrainz
   stay here.
-- Sent to ListenBrainz: the requests for your public listens and loved tracks and, with a token, Love / Unlove (a
+- Sent to ListenBrainz: the requests for your public listens and loved tracks and, with a token, Love / Hate / Unlove (a
   track without a `MUSICBRAINZ_TRACKID` tag is first looked up by artist and title). Listens are not submitted.
 
 ## Clean database

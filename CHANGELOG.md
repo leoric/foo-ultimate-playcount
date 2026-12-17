@@ -3,6 +3,22 @@
 What changed in each version of Ultimate Playcount, in plain words. The list starts at version 0.14.0; everything
 the component can do is in the [README](README.md).
 
+## [0.18.0] - 2026-12-17
+
+### Added
+
+- **Hate** ([#1](https://github.com/r1vage/ultimate-playcount/issues/1),
+  [#2](https://github.com/r1vage/ultimate-playcount/issues/2)). A track is now loved, hated or neither, using the
+  same scale as ListenBrainz: `%upc_loved%` and `%upc_listenbrainz_loved%` show `1` for loved and `-1` for hated.
+  Your hated tracks are fetched from ListenBrainz along with the loved ones.
+- **Hate** and **Hate (this computer only)** in the right-click menu. **Hate** is sent to ListenBrainz with a user
+  token; Last.fm has no hate, so the track is unloved there. **Unlove** now clears a hate too.
+
+### Changed
+
+- Scripts that only check whether `%upc_loved%` or `%upc_listenbrainz_loved%` is empty now also see hated tracks;
+  compare with `1` to show loved tracks only.
+
 ## [0.17.0] - 2026-12-17
 
 ### Added

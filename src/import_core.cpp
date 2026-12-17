@@ -29,7 +29,7 @@ record merge(record existing, const record& imported) {
     existing.added = earliest(existing.added, imported.added);
     existing.last_played = std::max(existing.last_played, imported.last_played);
     if (!existing.rating) existing.rating = imported.rating;
-    existing.loved = existing.loved || imported.loved;
+    if (!existing.loved) existing.loved = imported.loved; // a mark already set (loved or hated) stays
     return existing;
 }
 
@@ -39,7 +39,7 @@ record replace_stats(record existing, const record& imported) {
     existing.last_played = imported.last_played;
     if (imported.added) existing.added = imported.added;
     if (imported.rating) existing.rating = imported.rating;
-    if (imported.loved) existing.loved = true;
+    if (imported.loved) existing.loved = imported.loved;
     return existing;
 }
 

@@ -108,9 +108,9 @@ feedback_page parse_feedback(const std::string& json) {
     return out;
 }
 
-std::string feedback_url(const std::string& user, int count, size_t offset) {
-    return "https://api.listenbrainz.org/1/feedback/user/" + percent_encode(user) +
-           "/get-feedback?score=1&metadata=true&count=" + std::to_string(count) + "&offset=" + std::to_string(offset);
+std::string feedback_url(const std::string& user, int score, int count, size_t offset) {
+    return "https://api.listenbrainz.org/1/feedback/user/" + percent_encode(user) + "/get-feedback?score=" +
+           std::to_string(score) + "&metadata=true&count=" + std::to_string(count) + "&offset=" + std::to_string(offset);
 }
 
 std::string lookup_url(const std::string& artist, const std::string& title) {
@@ -141,8 +141,8 @@ bool is_mbid(const std::string& s) {
     return true;
 }
 
-std::string feedback_body(const std::string& mbid, bool love) {
-    return "{\"recording_mbid\":\"" + mbid + "\",\"score\":" + (love ? "1" : "0") + "}";
+std::string feedback_body(const std::string& mbid, int score) {
+    return "{\"recording_mbid\":\"" + mbid + "\",\"score\":" + std::to_string(score) + "}";
 }
 
 std::string listen_count_url(const std::string& user) {

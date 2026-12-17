@@ -13,7 +13,7 @@ record combine(record a, const record& b) {
     a.added = earliest(a.added, b.added);
     a.last_played = std::max(a.last_played, b.last_played);
     if (!a.rating) a.rating = b.rating;
-    a.loved = a.loved || b.loved;
+    if (!a.loved) a.loved = b.loved; // loved or hated: the first mark found stays
     if (a.title.empty() && a.path.empty()) { // empty base: take the label too
         a.artist = b.artist;
         a.title = b.title;
