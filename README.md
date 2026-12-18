@@ -288,11 +288,25 @@ scripts\build.ps1          # builds x64 Release, runs the tests, writes dist\foo
 scripts\install-test.ps1   # copies the build into a portable foobar2000 (close it first; never your real profile)
 ```
 
+### macOS
+
+You need macOS 11 or newer with Xcode or the Command Line Tools (`xcode-select --install`).
+
+```sh
+scripts/build-macos.sh                 # universal (arm64 + x86_64), runs the tests, writes dist/foo_ultimate_playcount-<version>-macos.fb2k-component
+scripts/build-macos.sh --arch arm64    # one architecture only (faster); also --skip-tests, --debug, --clean
+```
+
+The bundle is signed ad hoc; set `UPC_CODESIGN_IDENTITY` to use your own identity. Open the `.fb2k-component` with
+foobar2000 to install it. The macOS UI is in `src/preferences_mac.mm`, `src/cleanup_mac.mm` and
+`src/platform_mac.mm`.
+
 Where things are:
 
 - `src/play_counter.h`: the counting logic. It does not need foobar2000.
 - `src/store.*`: the SQLite database, with a copy in memory for fast field lookups.
 - `src/lastfm*.cpp`, `src/listenbrainz*.cpp`: Last.fm and ListenBrainz.
 - `src/time_format.h`: how dates are written as text.
+- `src/preferences.cpp`, `src/cleanup.cpp`: the Windows dialogs (macOS: the `*_mac.mm` files).
 - `src/main.cpp`: the foobar2000 side (playback, fields, menus, imports).
 - `tests/core_tests.cpp`: unit tests for the parts that do not need foobar2000.

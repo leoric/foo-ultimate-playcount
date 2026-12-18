@@ -45,4 +45,11 @@ extern cfg_int auto_backup_days;
 extern cfg_int backup_keep;       // per kind of backup
 extern cfg_bool log_events;       // diagnostics: every playback event foobar2000 sends
 
+// What the settings that need a restart were at startup: the values in use until foobar2000 is started again.
+struct startup_values {
+    pfc::string8 key, prefix;
+    bool legacy_names = false, enhanced_names = false, lfm_names = false, ignore_case = true;
+};
+extern startup_values startup;
+
 } // namespace upc_cfg

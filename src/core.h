@@ -19,6 +19,11 @@ bool key_of(const metadb_handle_ptr& track, const metadb_v2::rec_t& rec, std::st
 std::string native_path(const metadb_handle_ptr& track);
 // Fills artist, title, album, path and subsong from the track.
 void set_label(upc::record& r, const metadb_handle_ptr& track);
+// A Yes / No question in the main window; true for Yes.
+bool confirm(const char* text, const char* title);
+// Opens a web address in the default browser. Main thread.
+void open_url(const char* url);
+
 // Library plus all playlists.
 metadb_handle_list known_tracks();
 // Copies the database before a bulk change; returns the copy's path. Throws on failure.
@@ -40,7 +45,7 @@ void lastfm_stop_updates();  // drop the tracks still waiting
 void lastfm_love(metadb_handle_list_cref tracks, bool love);
 // Gets a session key: opens Last.fm in the browser and waits until the user allows access. On success stores the
 // key, secret and session. False if aborted or failed (the user was told).
-bool lastfm_sign_in(HWND parent, const std::string& key, const std::string& secret);
+bool lastfm_sign_in(fb2k::hwnd_t parent, const std::string& key, const std::string& secret);
 // The body of a GET request (also for 4xx replies, which carry the service's explanation). Throws on failure.
 std::string http_get(const std::string& url, abort_callback& abort, const std::string& token = {});
 std::string http_post_json(const std::string& url, const std::string& json, const std::string& token,

@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <cstring>
 #include <set>
 #include <thread>
 
@@ -449,7 +450,7 @@ void lastfm_love(metadb_handle_list_cref tracks, bool love) {
     });
 }
 
-bool lastfm_sign_in(HWND parent, const std::string& key, const std::string& secret) {
+bool lastfm_sign_in(fb2k::hwnd_t parent, const std::string& key, const std::string& secret) {
     const char* title = "Sign in to Last.fm";
     if (key.empty() || secret.empty()) {
         popup_message::g_show("Enter your API key and its shared secret first (both are on last.fm/api/accounts).",
@@ -465,10 +466,7 @@ bool lastfm_sign_in(HWND parent, const std::string& key, const std::string& secr
                 return;
             }
             const std::string url = upc::auth_url(key, token.value);
-            fb2k::inMainThread([url] {
-                ShellExecuteW(nullptr, L"open", pfc::stringcvt::string_wide_from_utf8(url.c_str()), nullptr, nullptr,
-                              SW_SHOWNORMAL);
-            });
+            fb2k::inMainThread([url] { open_url(url.c_str()); });
             status.set_item("Click \"Yes, allow access\" on the Last.fm page that opened in your browser.");
             for (int i = 0; i < 100; ++i) { // 5 minutes
                 abort.sleep(3);
@@ -534,14 +532,13 @@ void lastfm_update_all() {
     }
     // A request every quarter second; a track with plays needs a second one for the dates.
     const size_t minutes = todo.get_count() * 3 / 4 / 60 + 1;
-    if (uMessageBox(core_api::get_main_window(),
-                    PFC_string_formatter() << todo.get_count() << " tracks have no Last.fm numbers yet (or only old "
+    if (!confirm(PFC_string_formatter() << todo.get_count() << " tracks have no Last.fm numbers yet (or only old "
                                            << "ones). Last.fm will be asked about each of them in the background, "
                                            << "which takes up to about " << minutes << " minutes. You can keep "
                                            << "using foobar2000; a summary is printed to the console after every "
                                            << cfg::lastfm_summary_every.get() << " tracks. Stop any time with Library > Ultimate Playcount > Stop "
                                            << "Last.fm updates.\n\nStart?",
-                    title, MB_YESNO | MB_ICONQUESTION) != IDYES)
+                 title))
         return;
     for (const auto& track : todo) queue_track(track, false, std::chrono::seconds(0), user, key, "update all");
 }

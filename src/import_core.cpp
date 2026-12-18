@@ -48,11 +48,22 @@ bool same_stats(const record& a, const record& b) {
            a.last_played == b.last_played && a.rating == b.rating && a.loved == b.loved;
 }
 
+namespace {
+template <typename... A> int scan(const char* text, const char* format, A... args) {
+#ifdef _WIN32
+    return sscanf_s(text, format, args...);
+#else
+    return std::sscanf(text, format, args...);
+#endif
+}
+} // namespace
+
 int64_t parse_local_datetime(const std::string& text) {
     std::tm tm{};
-    char tail;
-    if (sscanf_s(text.c_str(), "%4d-%2d-%2d %2d:%2d:%2d%c", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour,
-                 &tm.tm_min, &tm.tm_sec, &tail, 1u) != 6)
+    int end = 0; // where the date ended: anything after it makes the text no date
+    if (scan(text.c_str(), "%4d-%2d-%2d %2d:%2d:%2d%n", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour,
+             &tm.tm_min, &tm.tm_sec, &end) != 6 ||
+        text[static_cast<size_t>(end)] != '\0')
         return 0;
     if (tm.tm_year < 1971 || tm.tm_mon < 1 || tm.tm_mon > 12 || tm.tm_mday < 1 || tm.tm_mday > 31) return 0;
     tm.tm_year -= 1900;

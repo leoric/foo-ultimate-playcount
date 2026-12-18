@@ -425,7 +425,7 @@ void run_listenbrainz_sync(bool everything) {
            "same or its artist and title are exactly the same (case and extra spaces ignored). They are kept apart "
            "from the plays counted here; the listenbrainz_ fields show them. A backup of your Ultimate Playcount "
            "database is made first. Add them now?";
-    if (uMessageBox(core_api::get_main_window(), msg, title, MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    if (!confirm(msg, title)) return;
 
     pfc::string8 backup;
     size_t added = 0;

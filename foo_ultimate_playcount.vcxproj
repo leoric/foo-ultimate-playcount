@@ -73,6 +73,7 @@
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\cleanup.cpp" />
+    <ClCompile Include="src\config.cpp" />
     <ClCompile Include="src\lastfm.cpp" />
     <ClCompile Include="src\listenbrainz.cpp" />
     <ClCompile Include="src\main.cpp" />
@@ -99,6 +100,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\cleanup_ui.h" />
     <ClInclude Include="src\config.h" />
     <ClInclude Include="src\core.h" />
     <ClInclude Include="src\import_core.h" />

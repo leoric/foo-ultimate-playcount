@@ -19,7 +19,9 @@ DECLARE_COMPONENT_VERSION("Ultimate Playcount", UPC_VERSION_STRING,
                           "Counts plays by time actually listened, ignoring tag and info refreshes of the playing "
                           "track.\nReplaces foo_playcount_2003 and foo_playcount.\n\nhttps://github.com/r1vage/"
                           "ultimate-playcount");
+#ifdef _WIN32
 VALIDATE_COMPONENT_FILENAME("foo_ultimate_playcount.dll");
+#endif
 
 namespace cfg = upc_cfg;
 
@@ -121,7 +123,27 @@ metadb_handle_list known_tracks() {
     return tracks;
 }
 
+#ifdef _WIN32
 std::filesystem::path fs_path(const char* utf8) { return std::filesystem::path(pfc::stringcvt::string_wide_from_utf8(utf8).get_ptr()); }
+pfc::string8 utf8_of(const std::filesystem::path& path) { return pfc::stringcvt::string_utf8_from_wide(path.c_str()).get_ptr(); }
+#else // macOS paths are UTF-8 already
+std::filesystem::path fs_path(const char* utf8) { return std::filesystem::path(utf8); }
+pfc::string8 utf8_of(const std::filesystem::path& path) { return path.c_str(); }
+#endif
+
+bool confirm(const char* text, const char* title) {
+#ifdef _WIN32
+    return uMessageBox(core_api::get_main_window(), text, title, MB_YESNO | MB_ICONQUESTION) == IDYES;
+#else
+    return fb2k::messageBox(core_api::get_main_window(), text, title, MB_YESNO | MB_ICONQUESTION) == IDYES;
+#endif
+}
+
+#ifdef _WIN32
+void open_url(const char* url) {
+    ShellExecuteW(nullptr, L"open", pfc::stringcvt::string_wide_from_utf8(url), nullptr, nullptr, SW_SHOWNORMAL);
+}
+#endif // macOS: platform_mac.mm
 
 // All backups live in this folder, next to the database.
 std::filesystem::path backup_folder() {
@@ -146,7 +168,7 @@ pfc::string8 backup_as(const char* kind) {
     const std::tm tm = upc::local_tm(unix_now());
     std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tm);
     const auto path = backup_folder() / (std::string("ultimate_playcount-") + kind + "-" + stamp + ".db");
-    const pfc::string8 utf8 = pfc::stringcvt::string_utf8_from_wide(path.c_str()).get_ptr();
+    const pfc::string8 utf8 = utf8_of(path);
     g_store.backup_to(utf8.c_str());
     prune_backups();
     return utf8;
@@ -457,9 +479,7 @@ void check_key_pattern() {
            "changes and you'll be asked again at the next start. To go back, "
         << (case_on || case_off ? "switch \"Ignore upper/lower case\" back" : "set the old pattern")
         << " in Preferences > Tools > Ultimate Playcount > Records and fields.)";
-    if (uMessageBox(core_api::get_main_window(), msg, "Ultimate Playcount: key pattern changed",
-                    MB_YESNO | MB_ICONQUESTION) != IDYES)
-        return;
+    if (!confirm(msg, "Ultimate Playcount: key pattern changed")) return;
     try {
         const auto backup = make_backup("rekey");
         g_store.put_many(changes.puts, changes.removes, moves);
@@ -1124,7 +1144,7 @@ public:
         }
         msg << "\n\n" << rules << " Importing again changes nothing.\n\nA backup of your Ultimate Playcount database "
                "is made first. Import now?";
-        if (uMessageBox(core_api::get_main_window(), msg, title, MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+        if (!confirm(msg, title)) return;
 
         pfc::string8 backup;
         try {

@@ -3,6 +3,15 @@
 What changed in each version of Ultimate Playcount, in plain words. The list starts at version 0.14.0; everything
 the component can do is in the [README](README.md).
 
+## [Unreleased]
+
+### Added
+
+- **A macOS version** (foobar2000 for Mac, macOS 11 or newer, Apple silicon and Intel). It has the same counting,
+  fields, Last.fm / ListenBrainz support, import, backups and Clean database as the Windows one. Build it with
+  `scripts/build-macos.sh`. The preferences pages have no Apply button there: changes are stored as soon as made.
+  Importing from Playcount 2003 is Windows-only because that component is.
+
 ## [0.19.0] - 2026-12-17
 
 ### Added
